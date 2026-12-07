@@ -2,7 +2,7 @@
 
 A notes app you and your friends edit together. Changes show up for everyone live. No accounts: friends open the link, type the **group password** once and they're in.
 
-**Runs free, 24/7:** Cloudflare Pages hosts the site (it never sleeps) and Supabase stores the notes. A GitHub Action pings the database every 3 days so the free Supabase project never pauses.
+**Runs free, 24/7:** Cloudflare hosts the site (it never sleeps) and Supabase stores the notes. A daily job on Cloudflare (`worker.js`, schedule in `wrangler.jsonc`) pings the database so the free Supabase project never pauses; a GitHub Action does the same as a backup.
 
 ---
 
@@ -16,7 +16,8 @@ A notes app you and your friends edit together. Changes show up for everyone liv
 | ✅ Trash bin | "Delete" moves a note to Trash for 30 days, and anyone can restore it. **Nobody can permanently delete through the app or the API**: trash empties itself after 30 days. |
 | ⚠️ Members can still edit | Anyone with the password can change or empty a note's text. Only give it to people you trust. |
 | ⚠️ Names aren't verified | "Last edited by" is whatever name someone typed. |
-| ⚠️ No automatic backups (free plan) | Export a copy now and then (see *Backups*). |
+| ✅ History | Earlier versions of every note are kept (see *History*). |
+| ⚠️ No automatic backups (free plan) | Tap **Backup** now and then (see *Backups*). |
 
 **Don't store** passwords, bank or ID details, or anything you'd hate to see leaked.
 
@@ -92,12 +93,22 @@ It then opens full-screen without the browser bar. The back gesture returns to t
 |---|---|
 | Change the password (people already in stay in) | `select set_group_password('new pass phrase');` |
 | Kick everyone out and make them re-enter the password | `delete from public.members;` |
-| Restore notes someone emptied | Open **Table Editor → notes**, then edit the row (the text history isn't kept, so export backups) |
+| Restore notes someone emptied | Open the note → **History** → pick a version → **Restore** |
 
 If a friend leaves the group or the password leaks: change the password, then run the kick-out line. Everyone else just types the new password once.
 
 ## Backups
-**Table Editor → notes → Export → CSV**. Doing this once a month is plenty.
+Tap **Backup** at the bottom of the note list:
+- **Download full backup** saves a `.json` file with every note and folder. Keep this one; it's what you restore from.
+- **Download as text** saves a `.txt` file you can read anywhere.
+- **Restore from a backup** adds the notes from a `.json` backup into a **new folder** (e.g. "Restored Dec 7, 2026"). Nothing you already have is changed or replaced. Each note's old folder name is put at the start of its title, e.g. `[THINGS] Birthday`.
+
+Doing a backup once a month is plenty.
+
+## History
+Open a note and tap **History** to see earlier versions and restore one. A version is saved automatically every 10 minutes of editing, whenever the other person starts editing, and whenever a lot of text is deleted at once. Restoring is safe: the text it replaces goes into History too.
+
+**Already set up before History existed?** Run `supabase/add-history.sql` once in the SQL Editor.
 
 ---
 
@@ -122,6 +133,7 @@ js/
   lib/
     utils.js            DOM, debounce, "5m ago", safe localStorage
     identity.js         your display name + a per-browser id
+    backup.js           backup download (.json / .txt) and restore
   store/
     index.js            picks a backend + documents the store interface
     supabaseStore.js    Supabase backend (guest sign-in, password, live updates)
@@ -131,9 +143,11 @@ js/
     editor.js           editor, autosave, live merge, read-only trash view
     dialog.js           in-page confirm / name / password dialogs
     status.js           connection dot + banners
-supabase/schema.sql     tables, password check, permissions, trash, live updates
+    history.js          note history panel (view + restore versions)
+supabase/schema.sql     tables, password check, permissions, trash, history, live updates
+worker.js               serves the site + daily database keep-alive (Cloudflare)
 .github/workflows/
-  keep-alive.yml        pings Supabase every 3 days
+  keep-alive.yml        pings Supabase daily (backup for worker.js)
 ```
 
 **Swapping the backend:** every store has the same functions (`ensureAccess`, `unlock`, `list`, `subscribe`, `create`, `update`, `cleanupTrash`), described at the top of `js/store/index.js`. To use Firebase, PocketBase or your own server instead, add a new file there that returns the same shape and point `createStore()` at it. The UI doesn't change.

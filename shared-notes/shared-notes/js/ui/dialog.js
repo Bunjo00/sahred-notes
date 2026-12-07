@@ -1,5 +1,5 @@
 /** In-page dialogs (no browser alert/confirm/prompt). */
-import { $ } from '../lib/utils.js';
+import { $, el } from '../lib/utils.js';
 
 function open({ title, text, input = null, okLabel = 'OK', danger = false, cancellable = true, error = '' }) {
   const modal = $('modal'), form = $('modalCard'), field = $('modalInput');
@@ -64,3 +64,23 @@ export const askPassword = (error = '') =>
 /** A blocking message with no way out (setup problems). */
 export const showFatal = (title, text) =>
   open({ title, text, okLabel: 'Reload', cancellable: false }).then(() => location.reload());
+
+/** Pick one of several actions. options: [{ label, value, hint }]. Resolves a value, or null. */
+export function choose({ title, text = '', options }) {
+  const box = $('modalChoices'), ok = $('modalOk');
+  let picked = null;
+  box.replaceChildren(...options.map((o) => {
+    const b = el('button', { type: 'button', className: 'choice' },
+      el('span', { className: 'cl' }, o.label), o.hint ? el('span', { className: 'ch' }, o.hint) : null);
+    b.onclick = () => { picked = o.value; $('modalCancel').onclick(); };
+    return b;
+  }));
+  box.hidden = false;
+  ok.hidden = true;
+  return open({ title, text, okLabel: 'OK' }).then(() => {
+    box.hidden = true;
+    box.replaceChildren();
+    ok.hidden = false;
+    return picked;
+  });
+}

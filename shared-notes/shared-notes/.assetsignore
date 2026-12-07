@@ -1,0 +1,8 @@
+# Files that stay in the repo but aren't put on the website
+worker.js
+wrangler.jsonc
+README.md
+supabase
+.assetsignore
+.wrangler
+.gitignore

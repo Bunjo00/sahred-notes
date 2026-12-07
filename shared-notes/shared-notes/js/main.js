@@ -6,10 +6,12 @@ import { createNotesState } from './state.js';
 import { createStore, TRASH_DAYS } from './store/index.js';
 import { createList } from './ui/list.js';
 import { createEditor } from './ui/editor.js';
-import { confirmDialog, askName, askPassword, askText, showFatal } from './ui/dialog.js';
+import { confirmDialog, askName, askPassword, askText, showFatal, choose } from './ui/dialog.js';
+import { backupJSON, backupText, backupFileName, readBackup, saveFile } from './lib/backup.js';
 import { createFolderBar } from './ui/folders.js';
 import { setStatus, showBanner } from './ui/status.js';
 import { maybeShowInstallHint } from './ui/installHint.js';
+import { openHistory } from './ui/history.js';
 
 const state = createNotesState();
 let store = null;
@@ -80,6 +82,18 @@ const editor = createEditor({
       editor.applyRemote(state.get(note.id));
       showBanner(folderId ? `Moved to “${folderName(folderId)}”.` : 'Removed from its folder.', 2500);
     } catch { showBanner('Couldn’t move the note. Try again.'); editor.renderMeta(); }
+  },
+  async onHistory(note) {
+    const v = await openHistory({ note, load: (id) => store.listVersions(id) });
+    if (!v || editor.currentId !== note.id) return;
+    try {
+      const updated = await store.update(note.id, {
+        title: v.title, body: v.body, updated_by: identity.displayName, editor_id: identity.clientId,
+      });
+      state.upsert(updated);
+      editor.applyRemote(state.get(note.id));
+      showBanner('Earlier version restored. The text it replaced is in History too.', 4000);
+    } catch { showBanner('Couldn’t restore that version. Try again.'); }
   },
   onClose: () => closeNote(),
 });
@@ -205,6 +219,75 @@ async function deleteFolder(folder) {
   } catch (err) { showBanner(`Couldn’t delete the folder: ${err.message || 'try again'}`); }
 }
 
+// ── Backup & restore ─────────────────────────────────────────
+async function backupMenu() {
+  await editor.flush();
+  const count = state.all().filter((n) => !n.deleted_at).length;
+  const pick = await choose({
+    title: 'Backup',
+    text: `${count} note${count === 1 ? '' : 's'}. Save a copy now and then. Nothing here changes your notes.`,
+    options: [
+      { value: 'json', label: 'Download full backup', hint: '.json file, can be restored later' },
+      { value: 'txt', label: 'Download as text', hint: '.txt file, easy to read anywhere' },
+      { value: 'import', label: 'Restore from a backup', hint: 'Adds the notes into a new folder' },
+    ],
+  });
+  if (pick === 'json') await saveFile(backupFileName('json'), backupJSON(state.all(), state.folders()), 'application/json');
+  else if (pick === 'txt') await saveFile(backupFileName('txt'), backupText(state.all(), state.folders()), 'text/plain');
+  else if (pick === 'import') $('importFile').click();
+}
+
+async function importBackup(file) {
+  let backup;
+  try { backup = readBackup(await file.text()); }
+  catch (err) { return showBanner(err.message || 'Couldn’t read that file.'); }
+  if (!backup.notes.length) return showBanner('That backup has no notes in it.');
+
+  const when = backup.exportedAt
+    ? new Date(backup.exportedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+    : 'file';
+  let name = `Restored ${when}`.slice(0, 60);
+  for (let i = 2; findFolderByName(name); i++) name = `Restored ${when} (${i})`.slice(0, 60);
+
+  const n = backup.notes.length;
+  const ok = await confirmDialog(`Restore ${n} note${n === 1 ? '' : 's'}?`,
+    `They’ll be added as copies in a new folder, “${name}”. Your current notes stay exactly as they are.`,
+    'Restore', false);
+  if (!ok) return;
+
+  if (!foldersEnabled) return showBanner('Folders aren’t set up in the database yet (see README), so restoring isn’t available.');
+  const oldFolders = new Map(backup.folders.map((f) => [f.id, f.name]));
+  let folder;
+  try { folder = await store.createFolder(name); state.upsertFolder(folder); }
+  catch (err) { return showBanner(`Couldn’t create the folder: ${err.message || 'try again'}`); }
+
+  let done = 0;
+  showBanner(`Restoring… 0 of ${n}`, 0);
+  for (const note of [...backup.notes].reverse()) {   // oldest first, so the newest ends up on top
+    // Folders are one level deep, so the old folder's name goes at the start of the title.
+    const from = oldFolders.get(note.folder_id);
+    const title = (from ? `[${from}] ${note.title}` : note.title).slice(0, 200);
+    try {
+      state.upsert(await store.create({
+        title, body: note.body, pinned: note.pinned, folder_id: folder.id,
+        updated_by: identity.displayName, editor_id: identity.clientId,
+      }));
+      done++;
+      showBanner(`Restoring… ${done} of ${n}`, 0);
+    } catch { /* keep going; reported below */ }
+  }
+  setView('notes');
+  selectFolder(folder.id);
+  showBanner(done === n ? `Restored ${n} note${n === 1 ? '' : 's'} into “${name}”.`
+                        : `Restored ${done} of ${n} notes into “${name}”. Try again for the rest.`, 6000);
+}
+
+$('importFile').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (file) importBackup(file);
+});
+
 // ── Data sync ────────────────────────────────────────────────
 async function refreshFolders() {
   try {
@@ -300,6 +383,7 @@ async function init() {
   $('newBtn').onclick = createNote;
   $('newBtn').disabled = false;
   $('trashBtn').onclick = () => setView(view === 'trash' ? 'notes' : 'trash');
+  $('backupBtn').onclick = backupMenu;
 
   // Subscribe first so nothing is missed while the first list loads.
   let wasOffline = false;

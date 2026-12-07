@@ -1,8 +1,17 @@
-
 {
   "name": "sahred-notes",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./" },
+  "main": "worker.js",
+  "assets": { "directory": "./", "binding": "ASSETS" },
   "workers_dev": true,
-  "preview_urls": false
+  "preview_urls": false,
+
+  // Ping the database once a day so the free Supabase project never pauses.
+  "triggers": { "crons": ["41 2 * * *"] },
+
+  // Public values (the same ones in js/config.js). Never put a secret key here.
+  "vars": {
+    "SUPABASE_URL": "https://vtjtrraeisutqsdeebyz.supabase.co",
+    "SUPABASE_KEY": "sb_publishable_6BLGkS7sbXbsoG_rnkUMNA_rxLTX8mX"
+  }
 }

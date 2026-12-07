@@ -70,6 +70,18 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
       return check(await sb.from(table).update(patch).eq('id', id).select().single());
     },
 
+    async listVersions(noteId) {
+      const { data, error } = await sb.from('note_versions')
+        .select('id, title, body, edited_by, edited_at')
+        .eq('note_id', noteId).order('saved_at', { ascending: false }).limit(100);
+      if (error) {
+        // Database not upgraded yet (add-history.sql not run): no history.
+        if (/note_versions/i.test(error.message || '')) return [];
+        throw new Error(error.message);
+      }
+      return data;
+    },
+
     async cleanupTrash() {
       await sb.rpc('purge_old_trash');
     },

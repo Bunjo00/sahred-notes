@@ -8,10 +8,10 @@ import { $, debounce, timeAgo } from '../lib/utils.js';
 import { identity } from '../lib/identity.js';
 import { showBanner, hideBanner } from './status.js';
 
-export function createEditor({ autosaveDelayMs = 700, onSave, onPin, onDelete, onRestore, onMove, onClose }) {
+export function createEditor({ autosaveDelayMs = 700, onSave, onPin, onDelete, onRestore, onMove, onHistory, onClose }) {
   const app = $('app'), title = $('title'), body = $('body');
   const saved = $('saved'), meta = $('meta');
-  const pinBtn = $('pinBtn'), delBtn = $('delBtn'), restoreBtn = $('restoreBtn');
+  const pinBtn = $('pinBtn'), delBtn = $('delBtn'), restoreBtn = $('restoreBtn'), historyBtn = $('historyBtn');
   const moveWrap = $('moveWrap'), folderSelect = $('folderSelect');
   let folderList = [];       // [{ id, name }]
   let foldersOn = false;
@@ -60,7 +60,7 @@ export function createEditor({ autosaveDelayMs = 700, onSave, onPin, onDelete, o
     if (!note) return;
     const trashed = inTrash();
     title.readOnly = body.readOnly = trashed;
-    pinBtn.hidden = delBtn.hidden = trashed;
+    pinBtn.hidden = delBtn.hidden = historyBtn.hidden = trashed || !onHistory;
     restoreBtn.hidden = !trashed;
     renderFolderPicker();
     if (trashed) {
@@ -163,6 +163,7 @@ export function createEditor({ autosaveDelayMs = 700, onSave, onPin, onDelete, o
   pinBtn.addEventListener('click', async () => { if (note) { await flush(); onPin(note); } });
   delBtn.addEventListener('click', async () => { if (note) { await flush(); onDelete(note); } });
   restoreBtn.addEventListener('click', () => note && onRestore(note));
+  historyBtn.addEventListener('click', async () => { if (note) { await flush(); onHistory?.(note); } });
   folderSelect.addEventListener('change', async () => {
     if (!note) return;
     await flush();
