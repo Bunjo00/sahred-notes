@@ -35,7 +35,19 @@ aside { border-right: 1px solid var(--line); display: flex; flex-direction: colu
 .section { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 12px 12px 6px; }
 .empty-list { color: var(--muted); padding: 20px 12px; font-size: 14px; line-height: 1.5; }
 /* Folder tabs */
-.folderbar { display: flex; align-items: flex-start; gap: 6px; padding: 0 14px 0 0; }
+.folderbar { padding: 0 14px 0 0; }
+.frow { display: flex; align-items: flex-start; gap: 6px; }
+.farrow { flex: none; width: 28px; height: 30px; margin-top: 0; border-radius: 8px; font-size: 20px; line-height: 1; color: var(--ink); background: var(--panel); border: 1px solid var(--line); }
+.farrow:hover { background: var(--hover); }
+.farrow:disabled { opacity: .3; cursor: default; background: none; }
+#folderPrev { margin-left: 14px; }
+.folderbar.overflow .folders { padding-left: 0; }
+.fscroll { position: relative; height: 14px; margin: -4px 0 8px 14px; cursor: pointer; touch-action: none; }
+.fscroll::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px; background: var(--line); }
+.fthumb { position: absolute; left: 0; top: 3px; height: 8px; border-radius: 4px; background: var(--muted); opacity: .7; }
+.fscroll:hover .fthumb, .fscroll.dragging .fthumb { opacity: 1; background: var(--accent); }
+.folders.dragging { cursor: grabbing; }
+.folders.dragging .chip { pointer-events: none; }
 .folders { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 0 0 10px 14px; scrollbar-width: none; -webkit-overflow-scrolling: touch;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); }
 .folders::-webkit-scrollbar { display: none; }
@@ -133,6 +145,20 @@ aside { padding-left: env(safe-area-inset-left); }
 
   /* Folders on phones */
   .folders { padding-bottom: 12px; }
+  .farrow { width: 34px; height: 37px; font-size: 22px; }
+  .fscroll { height: 20px; margin-top: -6px; }
+  .fscroll::before { top: 8px; }
+  .fthumb { top: 5px; height: 10px; border-radius: 5px; }
+
+  /* Note toolbar on phones: icons instead of words so everything fits */
+  .toolbar { gap: 0; }
+  #historyBtn, #pinBtn, #delBtn { font-size: 0; padding: 10px 8px; }
+  #historyBtn::before { content: '🕘'; font-size: 19px; }
+  #pinBtn::before { content: '📌'; font-size: 19px; opacity: .45; }
+  #pinBtn.on::before { opacity: 1; }
+  #delBtn::before { content: '🗑️'; font-size: 19px; }
+  #recordBtn { font-size: 19px; padding: 10px 8px; }
+  .saved { min-width: 0; }
   .folderbar .chip.add { padding: 8px 12px; }
   .chip { padding: 8px 13px; font-size: 14px; }
   .folder-actions { font-size: 14px; }
@@ -301,3 +327,42 @@ body.on-board .banner { bottom: calc(86px + env(safe-area-inset-bottom)); }
   .pin-modal .pcard { max-width: none; max-height: none; height: 100%; border-radius: 0; padding: max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); }
   .space { padding: 11px 8px; font-size: 14px; }
 }
+
+/* ── Voice memos ────────────────────────────────────────────── */
+.vp { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px 5px 5px; border-radius: 999px; background: var(--hover); color: var(--ink); max-width: 100%; }
+.vp-btn { width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+.vp-bar { width: 110px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; flex: 1 1 auto; min-width: 40px; }
+.vp-fill { display: block; height: 100%; width: 0; background: var(--accent); }
+.vp-time { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 32px; }
+.vp.compact { padding: 3px 8px 3px 3px; }
+.vp.compact .vp-btn { width: 26px; height: 26px; font-size: 10px; }
+.vp.compact .vp-bar { width: 70px; }
+
+.memos { display: flex; flex-direction: column; gap: 8px; margin: -6px 0 18px; }
+.memo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.memo .who { color: var(--muted); font-size: 12px; }
+.memo .x { color: var(--muted); font-size: 12px; padding: 4px 6px; border-radius: 6px; }
+.memo .x:hover { color: var(--danger); background: var(--hover); }
+
+.voice-modal .vcard { max-width: 340px; }
+.voice-center { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 6px 0 18px; }
+.rec-btn { width: 76px; height: 76px; border-radius: 50%; border: 4px solid var(--line); background: var(--panel); display: flex; align-items: center; justify-content: center; }
+.rec-btn span { width: 30px; height: 30px; border-radius: 50%; background: #d23a2a; transition: all .15s; }
+.rec-btn.on { border-color: #d23a2a; }
+.rec-btn.on span { width: 26px; height: 26px; border-radius: 6px; }
+.rec-btn.on { animation: recpulse 1.4s ease-in-out infinite; }
+@keyframes recpulse { 50% { box-shadow: 0 0 0 10px rgba(210,58,42,.15); } }
+.voice-time { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.voice-level { width: 160px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.voice-level span { display: block; height: 100%; background: #3f9b5b; transform-origin: left; transform: scaleX(0); transition: transform .06s; }
+.voice-status { color: var(--muted); font-size: 13px; text-align: center; min-height: 1.3em; }
+.voice-preview:empty { display: none; }
+
+/* Voice on pins */
+.pin .pv { margin-top: 10px; }
+.pin .vp { background: rgba(0,0,0,.07); }
+.pin .vp-bar { background: rgba(0,0,0,.12); }
+.pin .vp-time { color: #5c544a; }
+.pin-voice .mic { font-size: 22px; margin-bottom: 4px; }
+.pin-voice-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pin-voice { margin-bottom: 14px; }

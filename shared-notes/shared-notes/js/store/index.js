@@ -16,8 +16,13 @@
  *   Bulletin board:
  *   listPins()                   → Promise<Pin[] | null>   (null = database not upgraded yet)
  *   createPin(fields) / updatePin(id, patch)   (remove = updatePin(id, { deleted_at }))
- *   uploadPinImage(blob)         → Promise<path>
- *   pinImageUrl(path)            → Promise<url>
+ *   uploadMedia(blob, folder)    → Promise<path>   (photos & voice memos, private)
+ *   mediaUrl(path)               → Promise<url>    (short-lived link to view / play it)
+ *
+ *   Voice memos on notes:
+ *   listNoteMedia(noteId)        → Promise<Media[] | null>   (null = database not upgraded yet)
+ *   addNoteMedia({ note_id, path, secs, created_by, editor_id }) / removeNoteMedia(id, by)
+ *        onEvent({ type: 'media-upsert', media }) also arrives through subscribe()
  *        onEvent({ type: 'pin-upsert', pin }) also arrives through subscribe()
  *
  *   Whiteboard:
@@ -40,7 +45,8 @@
  * Folder = { id, name, created_at }
  * Version = { id, title, body, edited_by, edited_at }
  * Board  = { id, name, created_at, deleted_at }
- * Pin    = { id, kind: 'note'|'photo'|'plan'|'moment', title, body, color, event_date, image_path, x, y, rot, z, … }
+ * Pin    = { id, kind: 'note'|'photo'|'plan'|'moment'|'voice', title, body, color, event_date, image_path, audio_path, audio_secs, x, y, rot, z, … }
+ * Media  = { id, note_id, kind: 'voice', path, secs, created_by, created_at, deleted_at }
  * Stroke = { id, board_id, tool: 'pen'|'eraser', color, size, points: [x,y,x,y…], author, editor_id, hidden_at }
  *
  * "Move to folder" means update(id, { folder_id }) (null = unfiled).

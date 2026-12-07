@@ -4,6 +4,7 @@
  *   📷 Photo  – a picture with a caption
  *   📅 Plan   – something to do, with a date and a countdown
  *   ✨ Moment – a memory: date, words and (optionally) a photo
+ *   🎙️ Voice  – a recorded message (any other pin can carry one too)
  * Drag pins to move them (the other person sees it). Tap a pin to open it.
  * One finger on the cork moves around, two fingers (or Ctrl + scroll) zoom.
  */
@@ -11,6 +12,7 @@ import { $, el } from '../lib/utils.js';
 import { identity } from '../lib/identity.js';
 import { showBanner } from './status.js';
 import { choose, confirmDialog } from './dialog.js';
+import { recordVoice, voicePlayer, canRecord } from './voice.js';
 
 const W = 1400, H = 1800;
 const CARD_W = 250;
@@ -19,6 +21,7 @@ export const PIN_KINDS = {
   photo:  { label: 'Photo',  icon: '📷', hint: 'A picture with a caption' },
   plan:   { label: 'Plan',   icon: '📅', hint: 'Something to do, with a date' },
   moment: { label: 'Moment', icon: '✨', hint: 'A memory to keep, with a date' },
+  voice:  { label: 'Voice memo', icon: '🎙️', hint: 'Record a message' },
 };
 const COLORS = ['yellow', 'pink', 'blue', 'green', 'white'];
 
@@ -74,18 +77,19 @@ export function createPinboard({ store, onClose }) {
       cards.set(p.id, card);
       cork.append(card);
     }
-    const key = JSON.stringify([p.kind, p.title, p.body, p.color, p.event_date, p.image_path]);
+    const key = JSON.stringify([p.kind, p.title, p.body, p.color, p.event_date, p.image_path, p.audio_path]);
     if (card.dataset.key !== key) {
       card.dataset.key = key;
       card.className = `pin pin-${p.kind} c-${p.color || 'yellow'}`;
       const parts = [el('span', { className: 'tack' })];
       if ((p.kind === 'photo' || p.kind === 'moment') && p.image_path) {
         const img = el('img', { alt: p.title || 'Photo', draggable: false, decoding: 'async' });
-        store.pinImageUrl(p.image_path).then((u) => { img.src = u; }).catch(() => { img.alt = 'Photo couldn’t load'; });
+        store.mediaUrl(p.image_path).then((u) => { img.src = u; }).catch(() => { img.alt = 'Photo couldn’t load'; });
         parts.push(el('div', { className: 'photo' }, img));
       } else if (p.kind === 'photo') {
         parts.push(el('div', { className: 'photo empty' }, 'No photo'));
       }
+      if (p.kind === 'voice') parts.push(el('div', { className: 'mic' }, '🎙️'));
       if (p.kind === 'plan') parts.push(el('div', { className: 'kicker' }, 'PLAN'));
       if (p.title) parts.push(el('div', { className: 'pt' }, p.title));
       if ((p.kind === 'plan' || p.kind === 'moment') && p.event_date) {
@@ -93,6 +97,11 @@ export function createPinboard({ store, onClose }) {
           p.kind === 'plan' ? `${fmtDate(p.event_date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${countdown(p.event_date)}` : fmtDate(p.event_date, { month: 'long', day: 'numeric', year: 'numeric' })));
       }
       if (p.body && p.kind !== 'photo') parts.push(el('div', { className: 'pb' }, p.body));
+      if (p.audio_path) {
+        const path = p.audio_path;
+        parts.push(el('div', { className: 'pv' }, voicePlayer(() => store.mediaUrl(path), p.audio_secs, { compact: p.kind !== 'voice' })));
+      }
+      card.querySelector('.vp')?.stop?.();
       card.replaceChildren(...parts);
     }
     if (drag?.id !== p.id) {
@@ -159,14 +168,33 @@ export function createPinboard({ store, onClose }) {
     const k = PIN_KINDS[p.kind];
     $('pinModalTitle').textContent = `${k.icon} ${isNew ? `New ${k.label.toLowerCase()}` : k.label}`;
     f.title.value = p.title || '';
-    f.title.placeholder = { note: 'Title (optional)', photo: 'Caption', plan: 'What’s the plan?', moment: 'What happened?' }[p.kind];
+    f.title.placeholder = { note: 'Title (optional)', photo: 'Caption', plan: 'What’s the plan?', moment: 'What happened?', voice: 'Title (optional)' }[p.kind];
     f.body.value = p.body || '';
-    f.body.placeholder = { note: 'Write something…', plan: 'Details, ideas, things to bring…', moment: 'Tell the story…' }[p.kind] || '';
+    f.body.placeholder = { note: 'Write something…', plan: 'Details, ideas, things to bring…', moment: 'Tell the story…', voice: 'Add a few words (optional)' }[p.kind] || '';
     $('pinBodyRow').hidden = p.kind === 'photo';
     $('pinDateRow').hidden = !(p.kind === 'plan' || p.kind === 'moment');
     f.date.value = p.event_date || (isNew && p.kind === 'moment' ? new Date().toLocaleDateString('en-CA') : '');
     $('pinPhotoRow').hidden = !(p.kind === 'photo' || p.kind === 'moment');
     $('pinColorRow').hidden = p.kind !== 'note';
+    // Voice memo (every kind can have one; "Voice memo" pins are mostly that)
+    let newAudio = null, dropAudio = false;
+    const vRow = $('pinVoiceRow'), vPlayer = $('pinVoicePlayer'), vBtn = $('pinVoiceBtn'), vDel = $('pinVoiceDel');
+    vRow.hidden = !canRecord() && !p.audio_path;
+    const showVoice = () => {
+      const has = newAudio || (p.audio_path && !dropAudio);
+      vPlayer.replaceChildren(newAudio ? voicePlayer(async () => URL.createObjectURL(newAudio.blob), newAudio.secs)
+        : has ? voicePlayer(() => store.mediaUrl(p.audio_path), p.audio_secs) : '');
+      vBtn.textContent = has ? '🎙️ Record again' : '🎙️ Record';
+      vBtn.hidden = !canRecord();
+      vDel.hidden = !has;
+    };
+    showVoice();
+    vBtn.onclick = async () => {
+      vPlayer.querySelector('.vp')?.stop?.();
+      const r = await recordVoice({ title: p.title || 'Voice memo' });
+      if (r) { newAudio = r; dropAudio = false; showVoice(); }
+    };
+    vDel.onclick = () => { vPlayer.querySelector('.vp')?.stop?.(); newAudio = null; dropAudio = true; showVoice(); };
     $('pinRemove').hidden = isNew;
     $('pinMeta').textContent = isNew ? '' : `Added by ${p.created_by || 'someone'}${p.updated_by && p.updated_by !== p.created_by ? ` · edited by ${p.updated_by}` : ''}`;
 
@@ -183,7 +211,7 @@ export function createPinboard({ store, onClose }) {
     const preview = $('pinPreview');
     const showPreview = (src) => { preview.replaceChildren(src ? el('img', { src, alt: '' }) : el('span', {}, 'No photo yet')); };
     showPreview(null);
-    if (p.image_path) store.pinImageUrl(p.image_path).then(showPreview).catch(() => {});
+    if (p.image_path) store.mediaUrl(p.image_path).then(showPreview).catch(() => {});
     $('pinPhotoBtn').textContent = p.image_path ? 'Change photo' : 'Add photo';
     f.file.value = '';
     f.file.onchange = async () => {
@@ -198,9 +226,10 @@ export function createPinboard({ store, onClose }) {
 
     modal.classList.add('show');
     setTimeout(() => (p.kind === 'photo' && isNew ? $('pinPhotoBtn') : f.title).focus(), 30);
+    if (isNew && p.kind === 'voice' && canRecord()) setTimeout(() => vBtn.click(), 60);   // start with the recorder
 
     const result = await new Promise((resolve) => {
-      const done = (v) => { modal.classList.remove('show'); document.onkeydown = null; resolve(v); };
+      const done = (v) => { vPlayer.querySelector('.vp')?.stop?.(); modal.classList.remove('show'); document.onkeydown = null; resolve(v); };
       $('pinSave').onclick = () => done('save');
       $('pinCancel').onclick = () => done(null);
       $('pinRemove').onclick = () => done('remove');
@@ -224,17 +253,23 @@ export function createPinboard({ store, onClose }) {
       event_date: (p.kind === 'plan' || p.kind === 'moment') && f.date.value ? f.date.value : null,
       updated_by: identity.displayName, editor_id: identity.clientId,
     };
-    const empty = !fields.title && !fields.body.trim() && !newImage && !p.image_path;
+    if (dropAudio) { fields.audio_path = null; fields.audio_secs = null; }
+    const empty = !fields.title && !fields.body.trim() && !newImage && !p.image_path && !newAudio && !(p.audio_path && !dropAudio);
     if (isNew && empty) return;
 
     try {
       if (newImage) {
         showBanner('Uploading photo…', 0);
-        fields.image_path = await store.uploadPinImage(newImage);
+        fields.image_path = await store.uploadMedia(newImage, 'photos');
+      }
+      if (newAudio) {
+        showBanner('Uploading voice memo…', 0);
+        fields.audio_path = await store.uploadMedia(newAudio.blob, 'voice');
+        fields.audio_secs = newAudio.secs;
       }
       if (isNew) upsert(await store.createPin({ ...p, ...fields, z: topZ(), created_by: identity.displayName }));
       else upsert(await store.updatePin(p.id, fields));
-      if (newImage) showBanner('Photo pinned.', 2000);
+      if (newImage || newAudio) showBanner('Pinned.', 2000);
     } catch (err) {
       showBanner(`Couldn’t save the pin: ${err.message || 'try again'}`);
     }

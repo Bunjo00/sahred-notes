@@ -11,7 +11,7 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
     auth: { persistSession: true, autoRefreshToken: true, storageKey: 'shared-notes.auth' },
   });
 
-  const imageUrls = new Map();   // photo path → { url, until }
+  const mediaUrls = new Map();   // file path → { url, until }
 
   const check = ({ data, error }) => {
     if (error) {
@@ -63,6 +63,9 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
         .on('postgres_changes', { event: '*', schema: 'public', table: 'pins' }, (p) => {
           if (p.new?.id) onEvent({ type: 'pin-upsert', pin: p.new });
         })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'note_media' }, (p) => {
+          if (p.new?.id) onEvent({ type: 'media-upsert', media: p.new });
+        })
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') onStatus('live');
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') onStatus('offline');
@@ -101,20 +104,39 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
     },
     async createPin(fields) { return check(await sb.from('pins').insert(fields).select().single()); },
     async updatePin(id, patch) { return check(await sb.from('pins').update(patch).eq('id', id).select().single()); },
-    async uploadPinImage(blob) {
+    // ── Photos & voice memos (private "media" bucket) ────────
+    async uploadMedia(blob, folder = 'photos') {
+      const type = (blob.type || 'application/octet-stream').split(';')[0];
+      const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a',
+        'audio/aac': 'aac', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/wav': 'wav' }[type] || 'bin';
       const d = new Date();
-      const path = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.jpg`;
-      const { error } = await sb.storage.from('pins').upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+      const path = `${folder}/${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.${ext}`;
+      const { error } = await sb.storage.from('media').upload(path, blob, { contentType: type, upsert: false });
       if (error) throw new Error(error.message);
       return path;
     },
-    async pinImageUrl(path) {
-      const hit = imageUrls.get(path);
+    async mediaUrl(path) {
+      const hit = mediaUrls.get(path);
       if (hit && hit.until > Date.now()) return hit.url;
-      const { data, error } = await sb.storage.from('pins').createSignedUrl(path, 60 * 60 * 24);
+      const { data, error } = await sb.storage.from('media').createSignedUrl(path, 60 * 60 * 24);
       if (error) throw new Error(error.message);
-      imageUrls.set(path, { url: data.signedUrl, until: Date.now() + 60 * 60 * 23 * 1000 });
+      mediaUrls.set(path, { url: data.signedUrl, until: Date.now() + 60 * 60 * 23 * 1000 });
       return data.signedUrl;
+    },
+
+    // ── Voice memos on notes ────────────────────────────────
+    async listNoteMedia(noteId) {
+      const { data, error } = await sb.from('note_media').select('*')
+        .eq('note_id', noteId).is('deleted_at', null).order('created_at');
+      if (error) {
+        if (/note_media/i.test(error.message || '')) return null;   // add-voice-notes.sql not run yet
+        throw new Error(error.message);
+      }
+      return data;
+    },
+    async addNoteMedia(fields) { return check(await sb.from('note_media').insert(fields).select().single()); },
+    async removeNoteMedia(id, by) {
+      return check(await sb.from('note_media').update({ deleted_at: new Date().toISOString(), deleted_by: by }).eq('id', id).select().single());
     },
 
     // ── Whiteboard ──────────────────────────────────────────

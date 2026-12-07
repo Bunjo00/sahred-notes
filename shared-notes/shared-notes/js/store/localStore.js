@@ -19,7 +19,7 @@ export function createLocalStore() {
   const writeFolders = (f) => safeStorage.set(FKEY, JSON.stringify(f));
   const VKEY = `${KEY}.versions`;
   const BKEY = `${KEY}.boards`, SKEY = `${KEY}.strokes`;
-  const PKEY = `${KEY}.pins`;
+  const PKEY = `${KEY}.pins`, MKEY = `${KEY}.media`;
   const readJSON = (k) => { try { return JSON.parse(safeStorage.get(k) || '{}'); } catch { return {}; } };
   const writeJSON = (k, v) => safeStorage.set(k, JSON.stringify(v));
   const boardBus = 'BroadcastChannel' in window ? new BroadcastChannel(`${KEY}.board`) : null;
@@ -101,10 +101,26 @@ export function createLocalStore() {
       broadcast({ type: 'pin-upsert', pin: p });
       return p;
     },
-    async uploadPinImage(blob) {
+    async uploadMedia(blob) {
       return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
     },
-    async pinImageUrl(path) { return path; },
+    async mediaUrl(path) { return path; },
+
+    async listNoteMedia(noteId) {
+      return Object.values(readJSON(MKEY)).filter((m) => m.note_id === noteId && !m.deleted_at).sort((a, b) => a.created_at.localeCompare(b.created_at));
+    },
+    async addNoteMedia(fields) {
+      const m = { kind: 'voice', ...fields, id: randomId(), created_at: now(), deleted_at: null, deleted_by: null };
+      const all = readJSON(MKEY); all[m.id] = m; writeJSON(MKEY, all);
+      broadcast({ type: 'media-upsert', media: m });
+      return m;
+    },
+    async removeNoteMedia(id, by) {
+      const all = readJSON(MKEY); if (!all[id]) throw new NotFoundError();
+      all[id] = { ...all[id], deleted_at: now(), deleted_by: by }; writeJSON(MKEY, all);
+      broadcast({ type: 'media-upsert', media: all[id] });
+      return all[id];
+    },
 
     // ── Whiteboard (demo: this browser only, synced between tabs) ──
     async listBoards() { return Object.values(readJSON(BKEY)).filter((b) => !b.deleted_at); },

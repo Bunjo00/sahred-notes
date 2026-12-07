@@ -111,12 +111,22 @@ Tap **Bulletin board** at the top of the note list. It's a corkboard you both pi
 - **📷 Photo**: a picture with a caption
 - **📅 Plan**: something to do, with a date. It shows a countdown ("in 7 days")
 - **✨ Moment**: a memory with a date, some words and optionally a photo
+- **🎙️ Voice memo**: a recorded message. Any other pin can carry a voice memo too (open it → **🎙️ Record**)
 
 Tap **+ Pin** to add one. **Drag** a pin to move it; **tap** it to open, edit or remove it. One finger on the cork moves around, two fingers zoom (on a computer: scroll to move, Ctrl + scroll to zoom). **Fit** zooms out to the whole board. Everything shows up for both of you straight away.
 
 Photos are shrunk before uploading and kept in a **private** Supabase storage bucket: only people who entered the group password can see them. The free plan has 1 GB of photo space, which is a few thousand photos.
 
 "Remove" takes a pin off the board but nothing is deleted for good. **Backups** include the pins' text and dates (not the photos themselves).
+
+## Voice memos 🎙️
+- **In a note:** tap **🎙️** in the note's toolbar, tap the red button to record (up to 5 minutes), tap again to stop, listen back, then **Save**. Memos appear under the title with a play button for both of you. **Remove** takes one away.
+- **On the bulletin board:** add a **🎙️ Voice memo** pin, or record one on any pin.
+- The first time, your phone asks to use the microphone: tap **Allow**.
+- Recordings are kept in the same private storage as photos (members only). Backups list which pins have a voice memo but don't include the audio.
+
+## Folders on phones
+When there are more folders than fit, use the **‹ ›** arrows or drag the **bar under the folders**. With a mouse you can also drag the row itself or use the scroll wheel.
 
 ## Whiteboard 🖍️
 Tap **Whiteboard** at the top of the note list to draw together. You see each other's lines while they're being drawn.
@@ -125,7 +135,7 @@ Tap **Whiteboard** at the top of the note list to draw together. You see each ot
 - Two fingers (or Ctrl + scroll) to zoom; **Fit** shows the whole page.
 - **•••** → save the board as a picture, rename it, or start more boards with **+ New board…**
 
-**Already set up before these existed?** Run `supabase/add-whiteboard.sql` and `supabase/add-bulletin.sql` once in the SQL Editor.
+**Already set up before these existed?** Run `supabase/add-whiteboard.sql`, then `supabase/add-bulletin.sql`, then `supabase/add-voice-notes.sql` once in the SQL Editor.
 
 ## History
 Open a note and tap **History** to see earlier versions and restore one. A version is saved automatically every 10 minutes of editing, whenever the other person starts editing, and whenever a lot of text is deleted at once. Restoring is safe: the text it replaces goes into History too.
@@ -167,7 +177,8 @@ js/
     status.js           connection dot + banners
     history.js          note history panel (view + restore versions)
     whiteboard.js       shared drawing board
-    pinboard.js         bulletin board (notes, photos, plans, moments)
+    pinboard.js         bulletin board (notes, photos, plans, moments, voice)
+    voice.js            voice memo recorder + play button
 supabase/schema.sql     tables, password check, permissions, trash, history, live updates
 worker.js               serves the site + daily database keep-alive (Cloudflare)
 .github/workflows/

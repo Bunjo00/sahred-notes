@@ -1,6 +1,6 @@
 /** Wires the store, state and UI modules together. */
 import { CONFIG } from './config.js';
-import { $, safeStorage } from './lib/utils.js';
+import { $, el, safeStorage, timeAgo } from './lib/utils.js';
 import { identity } from './lib/identity.js';
 import { createNotesState } from './state.js';
 import { createStore, TRASH_DAYS } from './store/index.js';
@@ -14,6 +14,7 @@ import { maybeShowInstallHint } from './ui/installHint.js';
 import { openHistory } from './ui/history.js';
 import { createWhiteboard } from './ui/whiteboard.js';
 import { createPinboard } from './ui/pinboard.js';
+import { recordVoice, voicePlayer, canRecord } from './ui/voice.js';
 
 const state = createNotesState();
 let store = null;
@@ -135,9 +136,13 @@ async function refreshBoards() {
     $('boardBtn').hidden = !boardsEnabled;
     if (boardsEnabled) board.setBoards(list);
   } catch { /* keep what we have */ }
+  if (!memosEnabled && store.listNoteMedia) {
+    try { memosEnabled = Array.isArray(await store.listNoteMedia('00000000-0000-0000-0000-000000000000')); } catch { /* not yet */ }
+    if (memosEnabled && editor.currentId) { renderMemos(); loadMemos(editor.currentId); }
+  }
   try {
     pinsEnabled = (await pinboard.load()) || pinsEnabled;
-    $('pinBtn').hidden = !pinsEnabled;
+    $('pinsBtn').hidden = !pinsEnabled;
   } catch { /* keep what we have */ }
   $('spaces').hidden = !boardsEnabled && !pinsEnabled;
 }
@@ -170,6 +175,65 @@ function closePinsView({ fromHistory = false } = {}) {
   }
 }
 
+// ── Voice memos on notes ─────────────────────────────────────
+let memosEnabled = false;            // false until the database has note_media
+const memoCache = new Map();         // noteId → [media]
+
+function renderMemos() {
+  const box = $('memos'), id = editor.currentId;
+  box.querySelectorAll('.vp').forEach((v) => v.stop?.());
+  const list = (id && memoCache.get(id)) || [];
+  box.hidden = !list.length;
+  box.replaceChildren(...list.map((m) => {
+    const x = el('button', { type: 'button', className: 'x', title: 'Remove this memo' }, 'Remove');
+    x.onclick = () => removeMemo(m);
+    return el('div', { className: 'memo' },
+      voicePlayer(() => store.mediaUrl(m.path), m.secs),
+      el('span', { className: 'who' }, `${m.created_by || 'Someone'} · ${timeAgo(m.created_at)}`),
+      editor.currentInTrash ? null : x);
+  }));
+  $('recordBtn').hidden = !memosEnabled || !canRecord() || !id || editor.currentInTrash;
+}
+
+async function loadMemos(noteId) {
+  if (!memosEnabled || !store.listNoteMedia) return;
+  try {
+    const list = await store.listNoteMedia(noteId);
+    if (list === null) { memosEnabled = false; renderMemos(); return; }
+    memoCache.set(noteId, list);
+    if (editor.currentId === noteId) renderMemos();
+  } catch { /* keep what we have */ }
+}
+
+function upsertMemo(m) {
+  const list = (memoCache.get(m.note_id) || []).filter((x) => x.id !== m.id);
+  if (!m.deleted_at) list.push(m);
+  list.sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+  memoCache.set(m.note_id, list);
+  if (editor.currentId === m.note_id) renderMemos();
+}
+
+async function recordMemo() {
+  const noteId = editor.currentId;
+  if (!noteId) return;
+  await editor.flush();
+  const r = await recordVoice({ title: state.get(noteId)?.title || 'Voice memo' });
+  if (!r) return;
+  try {
+    showBanner('Saving voice memo…', 0);
+    const path = await store.uploadMedia(r.blob, 'voice');
+    upsertMemo(await store.addNoteMedia({ note_id: noteId, path, secs: r.secs, created_by: identity.displayName, editor_id: identity.clientId }));
+    showBanner('Voice memo added.', 2000);
+  } catch (err) { showBanner(`Couldn’t save the memo: ${err.message || 'try again'}`); }
+}
+
+async function removeMemo(m) {
+  const ok = await confirmDialog('Remove this voice memo?', 'It’s removed for both of you.', 'Remove');
+  if (!ok) return;
+  try { upsertMemo(await store.removeNoteMedia(m.id, identity.displayName)); }
+  catch { showBanner('Couldn’t remove the memo. Try again.'); }
+}
+
 // ── Rendering & navigation ───────────────────────────────────
 function render() {
   const folders = state.folders();
@@ -180,6 +244,7 @@ function render() {
   const trashCount = state.all().filter((n) => n.deleted_at).length;
   $('trashBtn').textContent = view === 'trash' ? '‹ Back to notes' : `Trash${trashCount ? ` (${trashCount})` : ''}`;
   editor.renderMeta();
+  if (editor.currentId) $('recordBtn').hidden = !memosEnabled || !canRecord() || editor.currentInTrash;
 }
 
 function setView(v) {
@@ -198,6 +263,8 @@ async function openNote(id, { fromHistory = false } = {}) {
   const note = state.get(id);
   if (!note) return;
   await editor.open(note);
+  renderMemos();
+  loadMemos(id);
   if (!fromHistory && location.hash !== `#n-${id}`) {
     try {
       if (history.state?.note) history.replaceState({ note: id }, '', `#n-${id}`);
@@ -209,6 +276,7 @@ async function openNote(id, { fromHistory = false } = {}) {
 
 function closeNote({ fromHistory = false } = {}) {
   editor.close();
+  renderMemos();
   if (!fromHistory && location.hash) {
     try {
       if (history.state?.note) history.back();
@@ -393,6 +461,7 @@ function handleEvent(evt) {
   if (evt.type === 'folder-delete') { if (evt.id) state.removeFolder(evt.id); return; }
   if (evt.type === 'board-upsert') { if (evt.board && board) board.upsertBoard(evt.board); return; }
   if (evt.type === 'pin-upsert') { if (evt.pin && pinboard) pinboard.upsert(evt.pin); return; }
+  if (evt.type === 'media-upsert') { if (evt.media?.note_id) upsertMemo(evt.media); return; }
   if (evt.type === 'delete') {
     if (!evt.id) return;
     if (evt.id === editor.currentId) closeNote();
@@ -466,7 +535,8 @@ async function init() {
   $('trashBtn').onclick = () => setView(view === 'trash' ? 'notes' : 'trash');
   $('backupBtn').onclick = backupMenu;
   $('boardBtn').onclick = () => openBoardView();
-  $('pinBtn').onclick = () => openPinsView();
+  $('pinsBtn').onclick = () => openPinsView();
+  $('recordBtn').onclick = recordMemo;
 
   // Subscribe first so nothing is missed while the first list loads.
   let wasOffline = false;

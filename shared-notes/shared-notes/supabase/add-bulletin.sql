@@ -1,5 +1,5 @@
 -- ─────────────────────────────────────────────────────────────
---  Upgrade: bulletin board (sticky notes, photos, plans, moments).
+--  Upgrade: bulletin board (sticky notes, photos, plans, moments, voice memos).
 --  Paste into Supabase → SQL Editor → New query → Run.
 --  Safe to run more than once. Nothing that already exists is changed.
 --  (New setups don't need this: schema.sql already includes it.)
@@ -9,12 +9,14 @@
 -- "Remove from board" only hides a pin (deleted_at); nothing is deleted for good.
 create table if not exists public.pins (
   id          uuid primary key default gen_random_uuid(),
-  kind        text not null check (kind in ('note', 'photo', 'plan', 'moment')),
+  kind        text not null check (kind in ('note', 'photo', 'plan', 'moment', 'voice')),
   title       text not null default '' check (char_length(title) <= 120),
   body        text not null default '' check (char_length(body) <= 4000),
   color       text not null default 'yellow' check (color in ('yellow', 'pink', 'blue', 'green', 'white')),
   event_date  date,
   image_path  text check (char_length(image_path) <= 200),
+  audio_path  text check (char_length(audio_path) <= 200),
+  audio_secs  real check (audio_secs between 0 and 600),
   x           real not null default 100 check (x between -500 and 3000),
   y           real not null default 100 check (y between -500 and 3000),
   rot         real not null default 0 check (rot between -10 and 10),
@@ -36,8 +38,8 @@ begin
     return new;
   end if;
   new.id := old.id; new.created_at := old.created_at; new.created_by := old.created_by;
-  if (new.title, new.body, new.color, new.event_date, new.image_path)
-     is distinct from (old.title, old.body, old.color, old.event_date, old.image_path) then
+  if (new.title, new.body, new.color, new.event_date, new.image_path, new.audio_path)
+     is distinct from (old.title, old.body, old.color, old.event_date, old.image_path, old.audio_path) then
     new.updated_at := now();
   else
     new.updated_at := old.updated_at; new.updated_by := old.updated_by;
@@ -75,17 +77,19 @@ begin
   end if;
 end $$;
 
--- ── Photos (private) ─────────────────────────────────────────
--- Stored in a private bucket: only members can upload or view. Photos can't be
--- overwritten or deleted through the app.
+-- ── Photos and voice memos (private) ─────────────────────────
+-- One private bucket, "media": only members can upload or play/view. Files
+-- can't be overwritten or deleted through the app.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('pins', 'pins', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
+values ('media', 'media', false, 26214400, array[
+  'image/jpeg', 'image/png', 'image/webp',
+  'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/webm', 'audio/ogg', 'audio/mpeg', 'audio/wav'])
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
 
-drop policy if exists "pin photos: members can view"   on storage.objects;
-drop policy if exists "pin photos: members can upload" on storage.objects;
-create policy "pin photos: members can view" on storage.objects
-  for select to authenticated using (bucket_id = 'pins' and (select public.is_member()));
-create policy "pin photos: members can upload" on storage.objects
-  for insert to authenticated with check (bucket_id = 'pins' and (select public.is_member()));
+drop policy if exists "media: members can view"   on storage.objects;
+drop policy if exists "media: members can upload" on storage.objects;
+create policy "media: members can view" on storage.objects
+  for select to authenticated using (bucket_id = 'media' and (select public.is_member()));
+create policy "media: members can upload" on storage.objects
+  for insert to authenticated with check (bucket_id = 'media' and (select public.is_member()));

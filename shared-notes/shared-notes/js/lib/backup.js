@@ -17,8 +17,8 @@ export function backupJSON(notes, folders, pins = []) {
     notes: notes.map(({ id, title, body, pinned, folder_id, updated_by, created_at, updated_at, deleted_at, deleted_by }) =>
       ({ id, title, body, pinned, folder_id, updated_by, created_at, updated_at, deleted_at, deleted_by })),
     // Bulletin board pins (text and dates; photos stay in the app)
-    pins: pins.map(({ id, kind, title, body, color, event_date, image_path, created_by, created_at }) =>
-      ({ id, kind, title, body, color, event_date, has_photo: !!image_path, created_by, created_at })),
+    pins: pins.map(({ id, kind, title, body, color, event_date, image_path, audio_path, created_by, created_at }) =>
+      ({ id, kind, title, body, color, event_date, has_photo: !!image_path, has_voice: !!audio_path, created_by, created_at })),
   }, null, 2);
 }
 
@@ -42,11 +42,11 @@ export function backupText(notes, folders, pins = []) {
     }
   }
   if (pins.length) {
-    const label = { note: 'Note', photo: 'Photo', plan: 'Plan', moment: 'Moment' };
+    const label = { note: 'Note', photo: 'Photo', plan: 'Plan', moment: 'Moment', voice: 'Voice memo' };
     out.push('', '════════ BULLETIN BOARD ════════', '');
     for (const p of [...pins].sort((a, b) => (a.event_date || a.created_at || '').localeCompare(b.event_date || b.created_at || ''))) {
       const when = p.event_date ? ` · ${new Date(`${p.event_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}` : '';
-      out.push(`■ ${label[p.kind] || 'Pin'}${when}: ${p.title || '(no title)'}${p.image_path ? '  [photo]' : ''}`);
+      out.push(`■ ${label[p.kind] || 'Pin'}${when}: ${p.title || '(no title)'}${p.image_path ? '  [photo]' : ''}${p.audio_path ? '  [voice memo]' : ''}`);
       if (p.body?.trim()) out.push('', p.body.trim());
       out.push('', '────────', '');
     }
