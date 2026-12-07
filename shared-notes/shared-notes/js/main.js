@@ -1,6 +1,6 @@
 /** Wires the store, state and UI modules together. */
 import { CONFIG } from './config.js';
-import { $, safeStorage } from './lib/utils.js';
+import { $, el, safeStorage, timeAgo } from './lib/utils.js';
 import { identity } from './lib/identity.js';
 import { createNotesState } from './state.js';
 import { createStore, TRASH_DAYS } from './store/index.js';
@@ -12,6 +12,9 @@ import { createFolderBar } from './ui/folders.js';
 import { setStatus, showBanner } from './ui/status.js';
 import { maybeShowInstallHint } from './ui/installHint.js';
 import { openHistory } from './ui/history.js';
+import { createWhiteboard } from './ui/whiteboard.js';
+import { createPinboard } from './ui/pinboard.js';
+import { recordVoice, voicePlayer, canRecord } from './ui/voice.js';
 
 const state = createNotesState();
 let store = null;
@@ -98,6 +101,153 @@ const editor = createEditor({
   onClose: () => closeNote(),
 });
 
+// ── Whiteboard ───────────────────────────────────────────────
+let board = null;          // created once the store is ready
+let boardsEnabled = false; // false until the database has the boards table
+
+async function openBoardView(id, { fromHistory = false } = {}) {
+  if (!board || !boardsEnabled) return;
+  await editor.flush();
+  if (pinboard?.isOpen) closePinsView({ fromHistory: true });
+  const opened = await board.open(id);
+  if (opened && !fromHistory && location.hash !== `#b-${opened}`) {
+    try {
+      if (history.state?.note || history.state?.board) history.replaceState({ board: opened }, '', `#b-${opened}`);
+      else history.pushState({ board: opened }, '', `#b-${opened}`);
+    } catch { /* ignore */ }
+  }
+}
+
+function closeBoardView({ fromHistory = false } = {}) {
+  if (!board?.isOpen) return;
+  board.close();
+  if (!fromHistory && location.hash.startsWith('#b-')) {
+    try {
+      if (history.state?.board) history.back();
+      else history.replaceState(null, '', location.pathname + location.search);
+    } catch { /* ignore */ }
+  }
+}
+
+async function refreshBoards() {
+  try {
+    const list = await store.listBoards?.();
+    boardsEnabled = Array.isArray(list);
+    $('boardBtn').hidden = !boardsEnabled;
+    if (boardsEnabled) board.setBoards(list);
+  } catch { /* keep what we have */ }
+  if (!memosEnabled && store.listNoteMedia) {
+    try { memosEnabled = Array.isArray(await store.listNoteMedia('00000000-0000-0000-0000-000000000000')); } catch { /* not yet */ }
+    if (memosEnabled && editor.currentId) { renderMemos(); loadMemos(editor.currentId); }
+  }
+  try {
+    pinsEnabled = (await pinboard.load()) || pinsEnabled;
+    $('pinsBtn').hidden = !pinsEnabled;
+  } catch { /* keep what we have */ }
+  $('spaces').hidden = !boardsEnabled && !pinsEnabled;
+}
+
+// ── Bulletin board ───────────────────────────────────────────
+let pinboard = null;
+let pinsEnabled = false;
+
+async function openPinsView({ fromHistory = false } = {}) {
+  if (!pinboard || !pinsEnabled) return;
+  await editor.flush();
+  if (board?.isOpen) closeBoardView({ fromHistory: true });
+  await pinboard.open();
+  if (!fromHistory && location.hash !== '#pins') {
+    try {
+      if (history.state?.note || history.state?.board) history.replaceState({ pins: true }, '', '#pins');
+      else history.pushState({ pins: true }, '', '#pins');
+    } catch { /* ignore */ }
+  }
+}
+
+function closePinsView({ fromHistory = false } = {}) {
+  if (!pinboard?.isOpen) return;
+  pinboard.close();
+  if (!fromHistory && location.hash === '#pins') {
+    try {
+      if (history.state?.pins) history.back();
+      else history.replaceState(null, '', location.pathname + location.search);
+    } catch { /* ignore */ }
+  }
+}
+
+// ── Voice memos on notes ─────────────────────────────────────
+let memosEnabled = false;            // false until the database has note_media
+const memoCache = new Map();         // noteId → [media]
+
+function renderMemos() {
+  const box = $('memos'), id = editor.currentId;
+  box.querySelectorAll('.vp').forEach((v) => v.stop?.());
+  const list = (id && memoCache.get(id)) || [];
+  box.hidden = !list.length;
+  box.replaceChildren(...list.map((m) => {
+    const x = el('button', { type: 'button', className: 'x', title: 'Remove this memo' }, 'Remove');
+    x.onclick = () => removeMemo(m);
+    return el('div', { className: 'memo' },
+      voicePlayer(() => store.mediaUrl(m.path), m.secs),
+      el('span', { className: 'who' }, `${m.created_by || 'Someone'} · ${timeAgo(m.created_at)}`),
+      editor.currentInTrash ? null : x);
+  }));
+  $('recordBtn').hidden = !memosEnabled || !canRecord() || !id || editor.currentInTrash;
+}
+
+async function loadMemos(noteId) {
+  if (!memosEnabled || !store.listNoteMedia) return;
+  try {
+    const list = await store.listNoteMedia(noteId);
+    if (list === null) { memosEnabled = false; renderMemos(); return; }
+    memoCache.set(noteId, list);
+    if (editor.currentId === noteId) renderMemos();
+  } catch { /* keep what we have */ }
+}
+
+function upsertMemo(m) {
+  const list = (memoCache.get(m.note_id) || []).filter((x) => x.id !== m.id);
+  if (!m.deleted_at) list.push(m);
+  list.sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+  memoCache.set(m.note_id, list);
+  if (editor.currentId === m.note_id) renderMemos();
+}
+
+async function recordMemo() {
+  const noteId = editor.currentId;
+  if (!noteId) return;
+  await editor.flush();
+  const r = await recordVoice({ title: state.get(noteId)?.title || 'Voice memo' });
+  if (!r) return;
+  try {
+    showBanner('Saving voice memo…', 0);
+    const path = await store.uploadMedia(r.blob, 'voice');
+    upsertMemo(await store.addNoteMedia({ note_id: noteId, path, secs: r.secs, created_by: identity.displayName, editor_id: identity.clientId }));
+    showBanner('Voice memo added.', 2000);
+  } catch (err) { showBanner(`Couldn’t save the memo: ${err.message || 'try again'}`); }
+}
+
+async function removeMemo(m) {
+  const ok = await confirmDialog('Remove this voice memo?', 'It’s removed for both of you.', 'Remove');
+  if (!ok) return;
+  try { upsertMemo(await store.removeNoteMedia(m.id, identity.displayName)); }
+  catch { showBanner('Couldn’t remove the memo. Try again.'); }
+}
+
+// ── Collapsible sidebar (remembered per device) ──────────────
+const SIDE_KEY = 'shared-notes.side-collapsed';
+function setSideCollapsed(on) {
+  $('app').classList.toggle('side-collapsed', on);
+  safeStorage.set(SIDE_KEY, on ? '1' : '');
+  (on ? $('sideExpand') : $('sideCollapse')).blur();
+}
+setSideCollapsed(safeStorage.get(SIDE_KEY) === '1');
+$('sideCollapse').onclick = () => setSideCollapsed(true);
+$('sideExpand').onclick = () => setSideCollapsed(false);
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === '\\') { e.preventDefault(); setSideCollapsed(!$('app').classList.contains('side-collapsed')); }
+});
+
 // ── Rendering & navigation ───────────────────────────────────
 function render() {
   const folders = state.folders();
@@ -108,6 +258,7 @@ function render() {
   const trashCount = state.all().filter((n) => n.deleted_at).length;
   $('trashBtn').textContent = view === 'trash' ? '‹ Back to notes' : `Trash${trashCount ? ` (${trashCount})` : ''}`;
   editor.renderMeta();
+  if (editor.currentId) $('recordBtn').hidden = !memosEnabled || !canRecord() || editor.currentInTrash;
 }
 
 function setView(v) {
@@ -126,6 +277,8 @@ async function openNote(id, { fromHistory = false } = {}) {
   const note = state.get(id);
   if (!note) return;
   await editor.open(note);
+  renderMemos();
+  loadMemos(id);
   if (!fromHistory && location.hash !== `#n-${id}`) {
     try {
       if (history.state?.note) history.replaceState({ note: id }, '', `#n-${id}`);
@@ -137,6 +290,7 @@ async function openNote(id, { fromHistory = false } = {}) {
 
 function closeNote({ fromHistory = false } = {}) {
   editor.close();
+  renderMemos();
   if (!fromHistory && location.hash) {
     try {
       if (history.state?.note) history.back();
@@ -147,6 +301,11 @@ function closeNote({ fromHistory = false } = {}) {
 }
 
 window.addEventListener('popstate', async () => {
+  if (location.hash === '#pins') { if (!pinboard?.isOpen) openPinsView({ fromHistory: true }); return; }
+  if (pinboard?.isOpen) closePinsView({ fromHistory: true });
+  const b = location.hash.match(/^#b-(.+)$/);
+  if (b) { if (board?.currentId !== b[1]) openBoardView(b[1], { fromHistory: true }); return; }
+  if (board?.isOpen) closeBoardView({ fromHistory: true });
   const m = location.hash.match(/^#n-(.+)$/);
   if (m && state.has(m[1])) {
     if (editor.currentId !== m[1]) openNote(m[1], { fromHistory: true });
@@ -232,8 +391,8 @@ async function backupMenu() {
       { value: 'import', label: 'Restore from a backup', hint: 'Adds the notes into a new folder' },
     ],
   });
-  if (pick === 'json') await saveFile(backupFileName('json'), backupJSON(state.all(), state.folders()), 'application/json');
-  else if (pick === 'txt') await saveFile(backupFileName('txt'), backupText(state.all(), state.folders()), 'text/plain');
+  if (pick === 'json') await saveFile(backupFileName('json'), backupJSON(state.all(), state.folders(), pinboard?.all() || []), 'application/json');
+  else if (pick === 'txt') await saveFile(backupFileName('txt'), backupText(state.all(), state.folders(), pinboard?.all() || []), 'text/plain');
   else if (pick === 'import') $('importFile').click();
 }
 
@@ -314,6 +473,9 @@ async function refresh() {
 function handleEvent(evt) {
   if (evt.type === 'folder-upsert') { if (evt.folder) state.upsertFolder(evt.folder); return; }
   if (evt.type === 'folder-delete') { if (evt.id) state.removeFolder(evt.id); return; }
+  if (evt.type === 'board-upsert') { if (evt.board && board) board.upsertBoard(evt.board); return; }
+  if (evt.type === 'pin-upsert') { if (evt.pin && pinboard) pinboard.upsert(evt.pin); return; }
+  if (evt.type === 'media-upsert') { if (evt.media?.note_id) upsertMemo(evt.media); return; }
   if (evt.type === 'delete') {
     if (!evt.id) return;
     if (evt.id === editor.currentId) closeNote();
@@ -364,6 +526,8 @@ async function init() {
 
   const created = await createStore();
   store = created.store;
+  board = createWhiteboard({ store, onClose: () => closeBoardView() });
+  pinboard = createPinboard({ store, onClose: () => closePinsView() });
 
   setStatus('', 'Checking access…');
   let access;
@@ -384,6 +548,9 @@ async function init() {
   $('newBtn').disabled = false;
   $('trashBtn').onclick = () => setView(view === 'trash' ? 'notes' : 'trash');
   $('backupBtn').onclick = backupMenu;
+  $('boardBtn').onclick = () => openBoardView();
+  $('pinsBtn').onclick = () => openPinsView();
+  $('recordBtn').onclick = recordMemo;
 
   // Subscribe first so nothing is missed while the first list loads.
   let wasOffline = false;
@@ -392,7 +559,7 @@ async function init() {
     if (s === 'live') {
       clearTimeout(loadTimer);
       setStatus('live', 'Live · synced');
-      if (wasOffline) refresh();   // catch up on anything missed while offline
+      if (wasOffline) { refresh(); if (board) refreshBoards(); }   // catch up on anything missed while offline
       wasOffline = false;
     } else if (s === 'offline') {
       wasOffline = true;
@@ -405,12 +572,16 @@ async function init() {
   store.cleanupTrash().catch(() => {});
   if (created.mode !== 'local') maybeShowInstallHint();
   await refresh();
+  await refreshBoards();
 
   const m = location.hash.match(/^#n-(.+)$/);
   if (m && state.has(m[1])) {
     if (state.get(m[1]).deleted_at) setView('trash');
     openNote(m[1]);
   }
+  const bm = location.hash.match(/^#b-(.+)$/);
+  if (bm) openBoardView(bm[1], { fromHistory: true });
+  if (location.hash === '#pins') openPinsView({ fromHistory: true });
 
   // Keep "5m ago" labels fresh.
   setInterval(render, 60_000);

@@ -13,6 +13,28 @@
  *   cleanupTrash()               → Promise<void>    (drops trash older than 30 days)
  *   listVersions(noteId)         → Promise<Version[]> (earlier versions, newest first)
  *
+ *   Bulletin board:
+ *   listPins()                   → Promise<Pin[] | null>   (null = database not upgraded yet)
+ *   createPin(fields) / updatePin(id, patch)   (remove = updatePin(id, { deleted_at }))
+ *   uploadMedia(blob, folder)    → Promise<path>   (photos & voice memos, private)
+ *   mediaUrl(path)               → Promise<url>    (short-lived link to view / play it)
+ *
+ *   Voice memos on notes:
+ *   listNoteMedia(noteId)        → Promise<Media[] | null>   (null = database not upgraded yet)
+ *   addNoteMedia({ note_id, path, secs, created_by, editor_id }) / removeNoteMedia(id, by)
+ *        onEvent({ type: 'media-upsert', media }) also arrives through subscribe()
+ *        onEvent({ type: 'pin-upsert', pin }) also arrives through subscribe()
+ *
+ *   Whiteboard:
+ *   listBoards()                 → Promise<Board[] | null>  (null = database not upgraded yet)
+ *   createBoard(name) / renameBoard(id, name) / deleteBoard(id)   (delete only hides it)
+ *   listStrokes(boardId)         → Promise<Stroke[]>  (visible lines, oldest first)
+ *   addStroke(stroke)            → Promise<Stroke>
+ *   hideStroke(id)               (undo)
+ *   clearBoard(boardId, batch) / unclearBoard(boardId, batch)
+ *   openBoard(boardId, { onStroke, onDraft, onDraftEnd, onStatus }) → { sendDraft, sendEnd, close }
+ *        onEvent({ type: 'board-upsert', board }) also arrives through subscribe()
+ *
  *   listFolders()                → Promise<Folder[]>
  *   createFolder(name)           → Promise<Folder>
  *   renameFolder(id, name)       → Promise<Folder>
@@ -22,6 +44,10 @@
  *            created_at, updated_at, deleted_at, deleted_by }
  * Folder = { id, name, created_at }
  * Version = { id, title, body, edited_by, edited_at }
+ * Board  = { id, name, created_at, deleted_at }
+ * Pin    = { id, kind: 'note'|'photo'|'plan'|'moment'|'voice', title, body, color, event_date, image_path, audio_path, audio_secs, x, y, rot, z, … }
+ * Media  = { id, note_id, kind: 'voice', path, secs, created_by, created_at, deleted_at }
+ * Stroke = { id, board_id, tool: 'pen'|'eraser', color, size, points: [x,y,x,y…], author, editor_id, hidden_at }
  *
  * "Move to folder" means update(id, { folder_id }) (null = unfiled).
  *

@@ -311,3 +311,266 @@ do $$ begin
     revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
   end if;
 end $$;
+
+-- (Below: shared whiteboard. Same as add-whiteboard.sql.)
+-- ── Boards and the lines drawn on them ───────────────────────
+-- Nothing can be permanently deleted through the app or the API:
+--  • "Delete board" hides the board (deleted_at).
+--  • "Undo" and "Clear" hide lines (hidden_at); "Undo" after "Clear" brings them back.
+create table if not exists public.boards (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null check (char_length(btrim(name)) between 1 and 60),
+  created_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+
+create table if not exists public.board_strokes (
+  id           uuid primary key default gen_random_uuid(),
+  seq          bigserial,
+  board_id     uuid not null references public.boards (id) on delete cascade,
+  tool         text not null default 'pen' check (tool in ('pen', 'eraser')),
+  color        text not null check (color ~ '^#[0-9a-fA-F]{6}$'),
+  size         smallint not null check (size between 1 and 120),
+  points       jsonb not null check (jsonb_typeof(points) = 'array' and jsonb_array_length(points) between 2 and 20000),
+  author       text check (char_length(author) <= 40),
+  editor_id    text check (char_length(editor_id) <= 64),
+  created_at   timestamptz not null default now(),
+  hidden_at    timestamptz,
+  hidden_batch uuid
+);
+create index if not exists board_strokes_board on public.board_strokes (board_id, seq);
+
+-- A line can only be hidden or brought back; its drawing never changes.
+create or replace function public.board_strokes_guard()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.created_at := now(); new.hidden_at := null; new.hidden_batch := null;
+    return new;
+  end if;
+  new.id := old.id; new.seq := old.seq; new.board_id := old.board_id; new.tool := old.tool;
+  new.color := old.color; new.size := old.size; new.points := old.points;
+  new.author := old.author; new.editor_id := old.editor_id; new.created_at := old.created_at;
+  if new.hidden_at is not null and old.hidden_at is null then new.hidden_at := now();
+  elsif new.hidden_at is not null then new.hidden_at := old.hidden_at;
+  else new.hidden_batch := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists board_strokes_guard on public.board_strokes;
+create trigger board_strokes_guard before insert or update on public.board_strokes
+  for each row execute function public.board_strokes_guard();
+
+create or replace function public.boards_guard()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then new.created_at := now(); new.deleted_at := null; return new; end if;
+  new.id := old.id; new.created_at := old.created_at;
+  if new.deleted_at is not null and old.deleted_at is null then new.deleted_at := now();
+  elsif new.deleted_at is not null then new.deleted_at := old.deleted_at;
+  end if;
+  return new;
+end $$;
+drop trigger if exists boards_guard on public.boards;
+create trigger boards_guard before insert or update on public.boards
+  for each row execute function public.boards_guard();
+
+-- Members: see, add, rename/hide. Nobody can delete.
+alter table public.boards        enable row level security;
+alter table public.board_strokes enable row level security;
+revoke all on public.boards, public.board_strokes from anon, authenticated;
+grant select, insert, update on public.boards, public.board_strokes to authenticated;
+grant usage, select on sequence public.board_strokes_seq_seq to authenticated;
+
+drop policy if exists "boards: members can read"   on public.boards;
+drop policy if exists "boards: members can add"    on public.boards;
+drop policy if exists "boards: members can edit"   on public.boards;
+create policy "boards: members can read" on public.boards
+  for select to authenticated using ((select public.is_member()));
+create policy "boards: members can add"  on public.boards
+  for insert to authenticated with check ((select public.is_member()));
+create policy "boards: members can edit" on public.boards
+  for update to authenticated using ((select public.is_member())) with check ((select public.is_member()));
+
+drop policy if exists "strokes: members can read" on public.board_strokes;
+drop policy if exists "strokes: members can add"  on public.board_strokes;
+drop policy if exists "strokes: members can hide" on public.board_strokes;
+create policy "strokes: members can read" on public.board_strokes
+  for select to authenticated using ((select public.is_member()));
+create policy "strokes: members can add"  on public.board_strokes
+  for insert to authenticated with check ((select public.is_member()));
+create policy "strokes: members can hide" on public.board_strokes
+  for update to authenticated using ((select public.is_member())) with check ((select public.is_member()));
+
+-- ── Live updates ─────────────────────────────────────────────
+-- Saved lines arrive through the normal change feed…
+do $$
+declare t text;
+begin
+  foreach t in array array['boards', 'board_strokes'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+-- …and lines still being drawn travel on a private channel ("board:<id>")
+-- that only members can listen to or send on.
+drop policy if exists "whiteboard live: members can listen" on realtime.messages;
+drop policy if exists "whiteboard live: members can send"   on realtime.messages;
+create policy "whiteboard live: members can listen" on realtime.messages
+  for select to authenticated
+  using ((select public.is_member()) and (select realtime.topic()) like 'board:%');
+create policy "whiteboard live: members can send" on realtime.messages
+  for insert to authenticated
+  with check ((select public.is_member()) and (select realtime.topic()) like 'board:%');
+
+-- (Below: bulletin board. Same as add-bulletin.sql.)
+-- ── Pins ─────────────────────────────────────────────────────
+-- "Remove from board" only hides a pin (deleted_at); nothing is deleted for good.
+create table if not exists public.pins (
+  id          uuid primary key default gen_random_uuid(),
+  kind        text not null check (kind in ('note', 'photo', 'plan', 'moment', 'voice')),
+  title       text not null default '' check (char_length(title) <= 120),
+  body        text not null default '' check (char_length(body) <= 4000),
+  color       text not null default 'yellow' check (color in ('yellow', 'pink', 'blue', 'green', 'white')),
+  event_date  date,
+  image_path  text check (char_length(image_path) <= 200),
+  audio_path  text check (char_length(audio_path) <= 200),
+  audio_secs  real check (audio_secs between 0 and 600),
+  x           real not null default 100 check (x between -500 and 3000),
+  y           real not null default 100 check (y between -500 and 3000),
+  rot         real not null default 0 check (rot between -10 and 10),
+  z           integer not null default 0,
+  created_by  text check (char_length(created_by) <= 40),
+  updated_by  text check (char_length(updated_by) <= 40),
+  editor_id   text check (char_length(editor_id) <= 64),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  deleted_at  timestamptz,
+  deleted_by  text check (char_length(deleted_by) <= 40)
+);
+
+create or replace function public.pins_guard()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.created_at := now(); new.updated_at := now(); new.deleted_at := null; new.deleted_by := null;
+    return new;
+  end if;
+  new.id := old.id; new.created_at := old.created_at; new.created_by := old.created_by;
+  if (new.title, new.body, new.color, new.event_date, new.image_path, new.audio_path)
+     is distinct from (old.title, old.body, old.color, old.event_date, old.image_path, old.audio_path) then
+    new.updated_at := now();
+  else
+    new.updated_at := old.updated_at; new.updated_by := old.updated_by;
+  end if;
+  if new.deleted_at is not null and old.deleted_at is null then new.deleted_at := now();
+  elsif new.deleted_at is not null then new.deleted_at := old.deleted_at;
+  else new.deleted_by := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists pins_guard on public.pins;
+create trigger pins_guard before insert or update on public.pins
+  for each row execute function public.pins_guard();
+
+alter table public.pins enable row level security;
+revoke all on public.pins from anon, authenticated;
+grant select, insert, update on public.pins to authenticated;
+drop policy if exists "pins: members can read" on public.pins;
+drop policy if exists "pins: members can add"  on public.pins;
+drop policy if exists "pins: members can edit" on public.pins;
+create policy "pins: members can read" on public.pins
+  for select to authenticated using ((select public.is_member()));
+create policy "pins: members can add"  on public.pins
+  for insert to authenticated with check ((select public.is_member()));
+create policy "pins: members can edit" on public.pins
+  for update to authenticated using ((select public.is_member())) with check ((select public.is_member()));
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'pins'
+  ) then
+    alter publication supabase_realtime add table public.pins;
+  end if;
+end $$;
+
+-- ── Photos and voice memos (private) ─────────────────────────
+-- One private bucket, "media": only members can upload or play/view. Files
+-- can't be overwritten or deleted through the app.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('media', 'media', false, 26214400, array[
+  'image/jpeg', 'image/png', 'image/webp',
+  'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/webm', 'audio/ogg', 'audio/mpeg', 'audio/wav'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "media: members can view"   on storage.objects;
+drop policy if exists "media: members can upload" on storage.objects;
+create policy "media: members can view" on storage.objects
+  for select to authenticated using (bucket_id = 'media' and (select public.is_member()));
+create policy "media: members can upload" on storage.objects
+  for insert to authenticated with check (bucket_id = 'media' and (select public.is_member()));
+
+-- (Below: voice memos on notes. Same as add-voice-notes.sql.)
+-- ── Voice memos on notes ─────────────────────────────────────
+-- "Remove" only hides a memo (deleted_at); the recording itself is kept.
+create table if not exists public.note_media (
+  id          uuid primary key default gen_random_uuid(),
+  note_id     uuid not null references public.notes (id) on delete cascade,
+  kind        text not null default 'voice' check (kind in ('voice')),
+  path        text not null check (char_length(path) <= 200),
+  secs        real check (secs between 0 and 600),
+  created_by  text check (char_length(created_by) <= 40),
+  editor_id   text check (char_length(editor_id) <= 64),
+  created_at  timestamptz not null default now(),
+  deleted_at  timestamptz,
+  deleted_by  text check (char_length(deleted_by) <= 40)
+);
+create index if not exists note_media_note on public.note_media (note_id, created_at);
+
+-- Only "remove" / "bring back" can change a memo.
+create or replace function public.note_media_guard()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then new.created_at := now(); new.deleted_at := null; new.deleted_by := null; return new; end if;
+  new.id := old.id; new.note_id := old.note_id; new.kind := old.kind; new.path := old.path; new.secs := old.secs;
+  new.created_by := old.created_by; new.editor_id := old.editor_id; new.created_at := old.created_at;
+  if new.deleted_at is not null and old.deleted_at is null then new.deleted_at := now();
+  elsif new.deleted_at is not null then new.deleted_at := old.deleted_at;
+  else new.deleted_by := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists note_media_guard on public.note_media;
+create trigger note_media_guard before insert or update on public.note_media
+  for each row execute function public.note_media_guard();
+
+alter table public.note_media enable row level security;
+revoke all on public.note_media from anon, authenticated;
+grant select, insert, update on public.note_media to authenticated;
+drop policy if exists "note media: members can read" on public.note_media;
+drop policy if exists "note media: members can add"  on public.note_media;
+drop policy if exists "note media: members can edit" on public.note_media;
+create policy "note media: members can read" on public.note_media
+  for select to authenticated using ((select public.is_member()));
+create policy "note media: members can add"  on public.note_media
+  for insert to authenticated with check ((select public.is_member()));
+create policy "note media: members can edit" on public.note_media
+  for update to authenticated using ((select public.is_member())) with check ((select public.is_member()));
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'note_media'
+  ) then
+    alter publication supabase_realtime add table public.note_media;
+  end if;
+end $$;

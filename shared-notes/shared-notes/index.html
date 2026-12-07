@@ -26,12 +26,26 @@
     <aside>
       <div class="brand">
         <h1>Notes</h1>
-        <button class="new" id="newBtn" disabled>+ New</button>
+        <div class="brand-actions">
+          <button class="side-toggle" id="sideCollapse" type="button" title="Hide the sidebar (Ctrl + \)" aria-label="Hide the sidebar">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.5 3.5v13" stroke="currentColor" stroke-width="1.5"/><path d="M13 8l-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="new" id="newBtn" disabled>+ New</button>
+        </div>
+      </div>
+      <div class="spaces" id="spaces" hidden>
+        <button type="button" class="space" id="pinsBtn" hidden><span aria-hidden="true">📌</span> Bulletin board</button>
+        <button type="button" class="space" id="boardBtn" hidden><span aria-hidden="true">🖍️</span> Whiteboard</button>
       </div>
       <input class="search" id="search" placeholder="Search notes" autocomplete="off">
       <div class="folderbar" id="folderBar" hidden>
-        <div class="folders" id="folders"></div>
-        <button class="chip add" id="addFolderBtn" type="button" title="New folder">+ Folder</button>
+        <div class="frow">
+          <button class="farrow" id="folderPrev" type="button" title="Previous folders" aria-label="Scroll folders left" hidden>‹</button>
+          <div class="folders" id="folders"></div>
+          <button class="farrow" id="folderNext" type="button" title="More folders" aria-label="Scroll folders right" hidden>›</button>
+          <button class="chip add" id="addFolderBtn" type="button" title="New folder">+ Folder</button>
+        </div>
+        <div class="fscroll" id="folderScroll" hidden><span class="fthumb" id="folderThumb"></span></div>
       </div>
       <div class="folder-actions" id="folderActions" hidden></div>
       <div class="list" id="list"><div class="empty-list">Loading notes…</div></div>
@@ -47,6 +61,9 @@
     </aside>
 
     <main>
+      <button class="side-toggle side-expand" id="sideExpand" type="button" title="Show the sidebar (Ctrl + \)" aria-label="Show the sidebar">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.5 3.5v13" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 8l2 2-2 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <div class="toolbar" id="toolbar" hidden>
         <button class="back" id="backBtn">‹ Notes</button>
         <span class="saved" id="saved"></span>
@@ -54,6 +71,7 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
           <select id="folderSelect" aria-label="Folder"></select>
         </label>
+        <button class="tb" id="recordBtn" title="Record a voice memo" aria-label="Record a voice memo" hidden>🎙️</button>
         <button class="tb" id="historyBtn" title="Earlier versions">History</button>
         <button class="tb" id="pinBtn">Pin</button>
         <button class="tb del" id="delBtn">Delete</button>
@@ -63,6 +81,7 @@
         <div class="inner">
           <input class="title" id="title" placeholder="Untitled" maxlength="200">
           <div class="meta" id="meta"></div>
+          <div class="memos" id="memos" hidden></div>
           <textarea class="body" id="body" placeholder="Start writing…" maxlength="100000"></textarea>
         </div>
       </div>
@@ -71,6 +90,76 @@
         <div>Everything saves on its own and shows up for everyone instantly.</div>
       </div>
     </main>
+  </div>
+
+  <div class="board" id="board" hidden>
+    <div class="board-top">
+      <button type="button" class="back-btn" id="boardClose">‹ Notes</button>
+      <select id="boardSelect" aria-label="Board"></select>
+      <button type="button" class="bt" id="boardMenu" title="Board options" aria-label="Board options">•••</button>
+      <span class="board-who" id="boardWho"></span>
+    </div>
+    <div class="board-stage" id="boardStage"><canvas id="boardCanvas"></canvas></div>
+    <div class="board-tools" id="boardTools"></div>
+  </div>
+
+  <div class="pinboard" id="pinboard" hidden>
+    <div class="board-top">
+      <button type="button" class="back-btn" id="pinClose">‹ Notes</button>
+      <h2 class="pin-heading">Bulletin board</h2>
+      <span class="spacer"></span>
+      <button type="button" class="bt" id="pinFit" title="Zoom out to the whole board (tap again to zoom back in)">Fit</button>
+      <button type="button" class="new" id="pinAdd">+ Pin</button>
+    </div>
+    <div class="pin-stage" id="pinStage">
+      <div class="cork" id="cork"></div>
+      <div class="pin-empty" id="pinEmpty" hidden>Nothing pinned yet.<br>Tap <b>+ Pin</b> to add a note, photo, plan or moment.</div>
+    </div>
+  </div>
+
+  <div class="modal pin-modal" id="pinModal">
+    <div class="card pcard" role="dialog" aria-labelledby="pinModalTitle">
+      <h3 id="pinModalTitle"></h3>
+      <div class="pin-photo" id="pinPhotoRow">
+        <div class="pin-preview" id="pinPreview"></div>
+        <button type="button" class="btn" id="pinPhotoBtn">Add photo</button>
+        <input type="file" id="pinFile" accept="image/*" hidden>
+      </div>
+      <input class="field" id="pinTitle" maxlength="120" autocomplete="off">
+      <div id="pinDateRow"><label class="flabel" for="pinDate">Date</label><input class="field" type="date" id="pinDate"></div>
+      <div class="pin-voice" id="pinVoiceRow">
+        <span class="flabel">Voice memo</span>
+        <div class="pin-voice-row"><span id="pinVoicePlayer"></span>
+          <button type="button" class="btn" id="pinVoiceBtn">🎙️ Record</button>
+          <button type="button" class="btn danger-text" id="pinVoiceDel" hidden>Remove</button></div>
+      </div>
+      <div id="pinBodyRow"><textarea class="field" id="pinBody" rows="5" maxlength="4000"></textarea></div>
+      <div class="pin-colors" id="pinColorRow"><span class="flabel">Colour</span><div id="pinColors"></div></div>
+      <div class="pin-meta" id="pinMeta"></div>
+      <div class="row">
+        <button type="button" class="btn danger-text" id="pinRemove">Remove</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="pinCancel">Cancel</button>
+        <button type="button" class="btn primary" id="pinSave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal voice-modal" id="voiceModal">
+    <div class="card vcard" role="dialog" aria-labelledby="voiceTitle">
+      <h3 id="voiceTitle">Voice memo</h3>
+      <div class="voice-center">
+        <button type="button" class="rec-btn" id="voiceRec" aria-label="Start recording"><span></span></button>
+        <div class="voice-time" id="voiceTime">0:00 / 5:00</div>
+        <div class="voice-level"><span id="voiceLevel"></span></div>
+        <div class="voice-status" id="voiceStatus"></div>
+        <div class="voice-preview" id="voicePreview"></div>
+      </div>
+      <div class="row">
+        <button type="button" class="btn" id="voiceCancel">Cancel</button>
+        <button type="button" class="btn primary" id="voiceSave" disabled>Save</button>
+      </div>
+    </div>
   </div>
 
   <div class="banner" id="banner" role="status" aria-live="polite"></div>
