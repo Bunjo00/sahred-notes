@@ -37,15 +37,18 @@ aside { border-right: 1px solid var(--line); display: flex; flex-direction: colu
 /* Folder tabs */
 .folderbar { padding: 0 14px 0 0; }
 .frow { display: flex; align-items: flex-start; gap: 6px; }
-.farrow { flex: none; width: 28px; height: 30px; margin-top: 0; border-radius: 8px; font-size: 20px; line-height: 1; color: var(--ink); background: var(--panel); border: 1px solid var(--line); }
-.farrow:hover { background: var(--hover); }
-.farrow:disabled { opacity: .3; cursor: default; background: none; }
+.farrow { flex: none; width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 600; line-height: 1; padding-bottom: 2px; color: var(--accent); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.farrow:hover { background: var(--accent-soft); border-color: var(--accent); }
+.farrow:disabled { color: var(--muted); opacity: .35; cursor: default; background: var(--panel); border-color: var(--line); box-shadow: none; }
 #folderPrev { margin-left: 14px; }
 .folderbar.overflow .folders { padding-left: 0; }
-.fscroll { position: relative; height: 14px; margin: -4px 0 8px 14px; cursor: pointer; touch-action: none; }
-.fscroll::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 4px; border-radius: 2px; background: var(--line); }
-.fthumb { position: absolute; left: 0; top: 3px; height: 8px; border-radius: 4px; background: var(--muted); opacity: .7; }
-.fscroll:hover .fthumb, .fscroll.dragging .fthumb { opacity: 1; background: var(--accent); }
+/* Scroll bar under the folders: a soft track with a warm pill you can drag */
+.fscroll { position: relative; height: 16px; margin: -4px 0 8px 14px; cursor: pointer; touch-action: none; }
+.fscroll::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 4px; border-radius: 999px; background: var(--sel); }
+.fthumb { position: absolute; left: 0; top: 4px; height: 8px; border-radius: 999px; background: var(--accent); opacity: .55;
+  box-shadow: 0 1px 3px rgba(217,100,58,.35); transition: opacity .15s, height .15s, top .15s; }
+.fscroll:hover .fthumb, .fscroll.dragging .fthumb { opacity: 1; top: 3px; height: 10px; }
 .folders.dragging { cursor: grabbing; }
 .folders.dragging .chip { pointer-events: none; }
 .folders { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 0 0 10px 14px; scrollbar-width: none; -webkit-overflow-scrolling: touch;
@@ -145,10 +148,11 @@ aside { padding-left: env(safe-area-inset-left); }
 
   /* Folders on phones */
   .folders { padding-bottom: 12px; }
-  .farrow { width: 34px; height: 37px; font-size: 22px; }
-  .fscroll { height: 20px; margin-top: -6px; }
-  .fscroll::before { top: 8px; }
-  .fthumb { top: 5px; height: 10px; border-radius: 5px; }
+  .farrow { width: 36px; height: 36px; font-size: 20px; }
+  .fscroll { height: 22px; margin-top: -6px; }
+  .fscroll::before { top: 9px; height: 5px; }
+  .fthumb { top: 6px; height: 11px; opacity: .8; }
+  .fscroll.dragging .fthumb { top: 5px; height: 13px; }
 
   /* Note toolbar on phones: icons instead of words so everything fits */
   .toolbar { gap: 0; }
@@ -262,7 +266,7 @@ body.on-board { overflow: hidden; }
 }
 
 /* ── Sidebar shortcuts ──────────────────────────────────────── */
-.spaces { display: flex; gap: 6px; padding: 0 14px 10px; }
+.spaces { display: flex; gap: 6px; padding: 2px 14px 8px; }
 .space { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .space:hover { background: var(--hover); }
 
@@ -366,3 +370,23 @@ body.on-board .banner { bottom: calc(86px + env(safe-area-inset-bottom)); }
 .pin-voice .mic { font-size: 22px; margin-bottom: 4px; }
 .pin-voice-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pin-voice { margin-bottom: 14px; }
+
+/* ── Collapsible sidebar (computers & tablets) ──────────────── */
+.brand-actions { display: flex; align-items: center; gap: 6px; }
+.side-toggle { width: 34px; height: 34px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.side-toggle:hover { background: var(--hover); color: var(--ink); }
+.side-toggle svg { width: 20px; height: 20px; }
+main { position: relative; }
+.side-expand { display: none; position: absolute; top: max(11px, env(safe-area-inset-top)); left: 12px; z-index: 3; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.app { transition: grid-template-columns .2s ease; }
+.app.side-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
+.app.side-collapsed aside { visibility: hidden; overflow: hidden; border-right: 0; }
+.app.side-collapsed .side-expand { display: inline-flex; }
+.app.side-collapsed .toolbar { padding-left: 58px; }
+.app.side-collapsed .inner { max-width: 820px; }
+@media (max-width: 760px) {
+  .side-toggle { display: none !important; }
+  .app.side-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .app.side-collapsed aside { visibility: visible; }
+  .app.side-collapsed .toolbar { padding-left: 12px; }
+}

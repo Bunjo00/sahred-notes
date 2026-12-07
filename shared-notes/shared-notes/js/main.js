@@ -234,6 +234,20 @@ async function removeMemo(m) {
   catch { showBanner('Couldn’t remove the memo. Try again.'); }
 }
 
+// ── Collapsible sidebar (remembered per device) ──────────────
+const SIDE_KEY = 'shared-notes.side-collapsed';
+function setSideCollapsed(on) {
+  $('app').classList.toggle('side-collapsed', on);
+  safeStorage.set(SIDE_KEY, on ? '1' : '');
+  (on ? $('sideExpand') : $('sideCollapse')).blur();
+}
+setSideCollapsed(safeStorage.get(SIDE_KEY) === '1');
+$('sideCollapse').onclick = () => setSideCollapsed(true);
+$('sideExpand').onclick = () => setSideCollapsed(false);
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === '\\') { e.preventDefault(); setSideCollapsed(!$('app').classList.contains('side-collapsed')); }
+});
+
 // ── Rendering & navigation ───────────────────────────────────
 function render() {
   const folders = state.folders();

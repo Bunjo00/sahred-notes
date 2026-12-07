@@ -128,6 +128,9 @@ Photos are shrunk before uploading and kept in a **private** Supabase storage bu
 ## Folders on phones
 When there are more folders than fit, use the **‹ ›** arrows or drag the **bar under the folders**. With a mouse you can also drag the row itself or use the scroll wheel.
 
+## Hiding the sidebar
+On a computer or tablet, the sidebar button next to **+ New** folds the note list away so a note gets the whole screen; the button in the top-left corner brings it back (or press **Ctrl + \\**). Each device remembers your choice.
+
 ## Whiteboard 🖍️
 Tap **Whiteboard** at the top of the note list to draw together. You see each other's lines while they're being drawn.
 - Pick a colour and pen size, or the **Eraser**.
