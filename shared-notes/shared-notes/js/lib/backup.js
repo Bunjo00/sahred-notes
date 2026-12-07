@@ -8,7 +8,7 @@ export const BACKUP_APP = 'shared-notes';
 
 const live = (notes) => notes.filter((n) => !n.deleted_at);
 
-export function backupJSON(notes, folders) {
+export function backupJSON(notes, folders, pins = []) {
   return JSON.stringify({
     app: BACKUP_APP,
     version: 1,
@@ -16,12 +16,15 @@ export function backupJSON(notes, folders) {
     folders: folders.map(({ id, name, created_at }) => ({ id, name, created_at })),
     notes: notes.map(({ id, title, body, pinned, folder_id, updated_by, created_at, updated_at, deleted_at, deleted_by }) =>
       ({ id, title, body, pinned, folder_id, updated_by, created_at, updated_at, deleted_at, deleted_by })),
+    // Bulletin board pins (text and dates; photos stay in the app)
+    pins: pins.map(({ id, kind, title, body, color, event_date, image_path, created_by, created_at }) =>
+      ({ id, kind, title, body, color, event_date, has_photo: !!image_path, created_by, created_at })),
   }, null, 2);
 }
 
 const day = (v) => (v ? new Date(v).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
-export function backupText(notes, folders) {
+export function backupText(notes, folders, pins = []) {
   const groups = [...folders].sort((a, b) => a.name.localeCompare(b.name))
     .map((f) => ({ name: f.name, notes: live(notes).filter((n) => n.folder_id === f.id) }));
   const known = new Set(folders.map((f) => f.id));
@@ -36,6 +39,16 @@ export function backupText(notes, folders) {
       out.push(`■ ${n.title || 'Untitled'}${n.pinned ? '  (pinned)' : ''}`);
       out.push(`  last edited by ${n.updated_by || 'someone'} · ${day(n.updated_at)}`, '');
       out.push((n.body || '').trim() || '(no text)', '', '────────', '');
+    }
+  }
+  if (pins.length) {
+    const label = { note: 'Note', photo: 'Photo', plan: 'Plan', moment: 'Moment' };
+    out.push('', '════════ BULLETIN BOARD ════════', '');
+    for (const p of [...pins].sort((a, b) => (a.event_date || a.created_at || '').localeCompare(b.event_date || b.created_at || ''))) {
+      const when = p.event_date ? ` · ${new Date(`${p.event_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}` : '';
+      out.push(`■ ${label[p.kind] || 'Pin'}${when}: ${p.title || '(no title)'}${p.image_path ? '  [photo]' : ''}`);
+      if (p.body?.trim()) out.push('', p.body.trim());
+      out.push('', '────────', '');
     }
   }
   return out.join('\n');
@@ -67,8 +80,8 @@ export function backupFileName(ext) {
 }
 
 /** Save a file on this device. Uses the share sheet on phones when plain downloads don't work. */
-export async function saveFile(name, text, type) {
-  const blob = new Blob([text], { type });
+export async function saveFile(name, data, type) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (standalone && navigator.canShare) {
     const file = new File([blob], name, { type });

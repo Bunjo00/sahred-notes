@@ -18,6 +18,11 @@ export function createLocalStore() {
   const readFolders = () => { try { return JSON.parse(safeStorage.get(FKEY) || '{}'); } catch { return {}; } };
   const writeFolders = (f) => safeStorage.set(FKEY, JSON.stringify(f));
   const VKEY = `${KEY}.versions`;
+  const BKEY = `${KEY}.boards`, SKEY = `${KEY}.strokes`;
+  const PKEY = `${KEY}.pins`;
+  const readJSON = (k) => { try { return JSON.parse(safeStorage.get(k) || '{}'); } catch { return {}; } };
+  const writeJSON = (k, v) => safeStorage.set(k, JSON.stringify(v));
+  const boardBus = 'BroadcastChannel' in window ? new BroadcastChannel(`${KEY}.board`) : null;
   const readVersions = () => { try { return JSON.parse(safeStorage.get(VKEY) || '{}'); } catch { return {}; } };
 
   // Mirrors notes_snapshot() in supabase/schema.sql.
@@ -76,6 +81,99 @@ export function createLocalStore() {
 
     async listVersions(noteId) {
       return readVersions()[noteId] || [];
+    },
+
+    // ── Bulletin board (demo) ────────────────────────────────
+    async listPins() { return Object.values(readJSON(PKEY)).filter((p) => !p.deleted_at).sort((a, b) => a.z - b.z); },
+    async createPin(fields) {
+      const t = now();
+      const p = { title: '', body: '', color: 'yellow', event_date: null, image_path: null, x: 100, y: 100, rot: 0, z: 0,
+        ...fields, id: randomId(), created_at: t, updated_at: t, deleted_at: null, deleted_by: null };
+      const all = readJSON(PKEY); all[p.id] = p; writeJSON(PKEY, all);
+      broadcast({ type: 'pin-upsert', pin: p });
+      return p;
+    },
+    async updatePin(id, patch) {
+      const all = readJSON(PKEY); if (!all[id]) throw new NotFoundError();
+      const p = { ...all[id], ...patch };
+      if (p.deleted_at && !all[id].deleted_at) p.deleted_at = now();
+      all[id] = p; writeJSON(PKEY, all);
+      broadcast({ type: 'pin-upsert', pin: p });
+      return p;
+    },
+    async uploadPinImage(blob) {
+      return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+    },
+    async pinImageUrl(path) { return path; },
+
+    // ── Whiteboard (demo: this browser only, synced between tabs) ──
+    async listBoards() { return Object.values(readJSON(BKEY)).filter((b) => !b.deleted_at); },
+    async createBoard(name) {
+      const b = { id: randomId(), name: name.trim(), created_at: now(), deleted_at: null };
+      const all = readJSON(BKEY); all[b.id] = b; writeJSON(BKEY, all);
+      broadcast({ type: 'board-upsert', board: b });
+      return b;
+    },
+    async renameBoard(id, name) {
+      const all = readJSON(BKEY); if (!all[id]) throw new NotFoundError();
+      all[id] = { ...all[id], name: name.trim() }; writeJSON(BKEY, all);
+      broadcast({ type: 'board-upsert', board: all[id] });
+      return all[id];
+    },
+    async deleteBoard(id) {
+      const all = readJSON(BKEY); if (!all[id]) throw new NotFoundError();
+      all[id] = { ...all[id], deleted_at: now() }; writeJSON(BKEY, all);
+      broadcast({ type: 'board-upsert', board: all[id] });
+      return all[id];
+    },
+    async listStrokes(boardId) {
+      return Object.values(readJSON(SKEY)).filter((s) => s.board_id === boardId && !s.hidden_at).sort((a, b) => a.seq - b.seq);
+    },
+    async addStroke(stroke) {
+      const all = readJSON(SKEY);
+      const s = { ...stroke, seq: Date.now() + Math.random(), created_at: now(), hidden_at: null, hidden_batch: null };
+      all[s.id] = s; writeJSON(SKEY, all);
+      boardBus?.postMessage({ type: 'stroke', stroke: s });
+      return s;
+    },
+    async hideStroke(id) {
+      const all = readJSON(SKEY); if (!all[id]) return;
+      all[id] = { ...all[id], hidden_at: now() }; writeJSON(SKEY, all);
+      boardBus?.postMessage({ type: 'stroke', stroke: all[id] });
+    },
+    async clearBoard(boardId, batch) {
+      const all = readJSON(SKEY);
+      for (const s of Object.values(all)) {
+        if (s.board_id === boardId && !s.hidden_at) {
+          Object.assign(s, { hidden_at: now(), hidden_batch: batch });
+          boardBus?.postMessage({ type: 'stroke', stroke: s });
+        }
+      }
+      writeJSON(SKEY, all);
+    },
+    async unclearBoard(boardId, batch) {
+      const all = readJSON(SKEY);
+      for (const s of Object.values(all)) {
+        if (s.board_id === boardId && s.hidden_batch === batch) {
+          Object.assign(s, { hidden_at: null, hidden_batch: null });
+          boardBus?.postMessage({ type: 'stroke', stroke: s });
+        }
+      }
+      writeJSON(SKEY, all);
+    },
+    openBoard(boardId, { onStroke, onDraft, onDraftEnd, onStatus = () => {} }) {
+      const handler = ({ data: m }) => {
+        if (m.type === 'stroke' && m.stroke.board_id === boardId) onStroke(m.stroke);
+        else if (m.board === boardId && m.type === 'draft') onDraft(m.payload);
+        else if (m.board === boardId && m.type === 'end') onDraftEnd(m.payload);
+      };
+      boardBus?.addEventListener('message', handler);
+      setTimeout(() => onStatus('live'), 0);
+      return {
+        sendDraft: (payload) => boardBus?.postMessage({ type: 'draft', board: boardId, payload }),
+        sendEnd: (payload) => boardBus?.postMessage({ type: 'end', board: boardId, payload }),
+        close: () => boardBus?.removeEventListener('message', handler),
+      };
     },
 
     async cleanupTrash() {

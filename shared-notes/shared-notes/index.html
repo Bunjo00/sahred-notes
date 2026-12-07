@@ -29,6 +29,10 @@
         <button class="new" id="newBtn" disabled>+ New</button>
       </div>
       <input class="search" id="search" placeholder="Search notes" autocomplete="off">
+      <div class="spaces" id="spaces" hidden>
+        <button type="button" class="space" id="pinBtn" hidden><span aria-hidden="true">📌</span> Bulletin board</button>
+        <button type="button" class="space" id="boardBtn" hidden><span aria-hidden="true">🖍️</span> Whiteboard</button>
+      </div>
       <div class="folderbar" id="folderBar" hidden>
         <div class="folders" id="folders"></div>
         <button class="chip add" id="addFolderBtn" type="button" title="New folder">+ Folder</button>
@@ -71,6 +75,53 @@
         <div>Everything saves on its own and shows up for everyone instantly.</div>
       </div>
     </main>
+  </div>
+
+  <div class="board" id="board" hidden>
+    <div class="board-top">
+      <button type="button" class="back-btn" id="boardClose">‹ Notes</button>
+      <select id="boardSelect" aria-label="Board"></select>
+      <button type="button" class="bt" id="boardMenu" title="Board options" aria-label="Board options">•••</button>
+      <span class="board-who" id="boardWho"></span>
+    </div>
+    <div class="board-stage" id="boardStage"><canvas id="boardCanvas"></canvas></div>
+    <div class="board-tools" id="boardTools"></div>
+  </div>
+
+  <div class="pinboard" id="pinboard" hidden>
+    <div class="board-top">
+      <button type="button" class="back-btn" id="pinClose">‹ Notes</button>
+      <h2 class="pin-heading">Bulletin board</h2>
+      <span class="spacer"></span>
+      <button type="button" class="bt" id="pinFit" title="Zoom out to the whole board (tap again to zoom back in)">Fit</button>
+      <button type="button" class="new" id="pinAdd">+ Pin</button>
+    </div>
+    <div class="pin-stage" id="pinStage">
+      <div class="cork" id="cork"></div>
+      <div class="pin-empty" id="pinEmpty" hidden>Nothing pinned yet.<br>Tap <b>+ Pin</b> to add a note, photo, plan or moment.</div>
+    </div>
+  </div>
+
+  <div class="modal pin-modal" id="pinModal">
+    <div class="card pcard" role="dialog" aria-labelledby="pinModalTitle">
+      <h3 id="pinModalTitle"></h3>
+      <div class="pin-photo" id="pinPhotoRow">
+        <div class="pin-preview" id="pinPreview"></div>
+        <button type="button" class="btn" id="pinPhotoBtn">Add photo</button>
+        <input type="file" id="pinFile" accept="image/*" hidden>
+      </div>
+      <input class="field" id="pinTitle" maxlength="120" autocomplete="off">
+      <div id="pinDateRow"><label class="flabel" for="pinDate">Date</label><input class="field" type="date" id="pinDate"></div>
+      <div id="pinBodyRow"><textarea class="field" id="pinBody" rows="5" maxlength="4000"></textarea></div>
+      <div class="pin-colors" id="pinColorRow"><span class="flabel">Colour</span><div id="pinColors"></div></div>
+      <div class="pin-meta" id="pinMeta"></div>
+      <div class="row">
+        <button type="button" class="btn danger-text" id="pinRemove">Remove</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="pinCancel">Cancel</button>
+        <button type="button" class="btn primary" id="pinSave">Save</button>
+      </div>
+    </div>
   </div>
 
   <div class="banner" id="banner" role="status" aria-live="polite"></div>

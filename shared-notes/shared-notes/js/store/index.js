@@ -13,6 +13,23 @@
  *   cleanupTrash()               → Promise<void>    (drops trash older than 30 days)
  *   listVersions(noteId)         → Promise<Version[]> (earlier versions, newest first)
  *
+ *   Bulletin board:
+ *   listPins()                   → Promise<Pin[] | null>   (null = database not upgraded yet)
+ *   createPin(fields) / updatePin(id, patch)   (remove = updatePin(id, { deleted_at }))
+ *   uploadPinImage(blob)         → Promise<path>
+ *   pinImageUrl(path)            → Promise<url>
+ *        onEvent({ type: 'pin-upsert', pin }) also arrives through subscribe()
+ *
+ *   Whiteboard:
+ *   listBoards()                 → Promise<Board[] | null>  (null = database not upgraded yet)
+ *   createBoard(name) / renameBoard(id, name) / deleteBoard(id)   (delete only hides it)
+ *   listStrokes(boardId)         → Promise<Stroke[]>  (visible lines, oldest first)
+ *   addStroke(stroke)            → Promise<Stroke>
+ *   hideStroke(id)               (undo)
+ *   clearBoard(boardId, batch) / unclearBoard(boardId, batch)
+ *   openBoard(boardId, { onStroke, onDraft, onDraftEnd, onStatus }) → { sendDraft, sendEnd, close }
+ *        onEvent({ type: 'board-upsert', board }) also arrives through subscribe()
+ *
  *   listFolders()                → Promise<Folder[]>
  *   createFolder(name)           → Promise<Folder>
  *   renameFolder(id, name)       → Promise<Folder>
@@ -22,6 +39,9 @@
  *            created_at, updated_at, deleted_at, deleted_by }
  * Folder = { id, name, created_at }
  * Version = { id, title, body, edited_by, edited_at }
+ * Board  = { id, name, created_at, deleted_at }
+ * Pin    = { id, kind: 'note'|'photo'|'plan'|'moment', title, body, color, event_date, image_path, x, y, rot, z, … }
+ * Stroke = { id, board_id, tool: 'pen'|'eraser', color, size, points: [x,y,x,y…], author, editor_id, hidden_at }
  *
  * "Move to folder" means update(id, { folder_id }) (null = unfiled).
  *

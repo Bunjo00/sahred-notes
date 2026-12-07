@@ -105,6 +105,28 @@ Tap **Backup** at the bottom of the note list:
 
 Doing a backup once a month is plenty.
 
+## Bulletin board 📌
+Tap **Bulletin board** at the top of the note list. It's a corkboard you both pin things to:
+- **📝 Note**: a sticky note (pick a colour)
+- **📷 Photo**: a picture with a caption
+- **📅 Plan**: something to do, with a date. It shows a countdown ("in 7 days")
+- **✨ Moment**: a memory with a date, some words and optionally a photo
+
+Tap **+ Pin** to add one. **Drag** a pin to move it; **tap** it to open, edit or remove it. One finger on the cork moves around, two fingers zoom (on a computer: scroll to move, Ctrl + scroll to zoom). **Fit** zooms out to the whole board. Everything shows up for both of you straight away.
+
+Photos are shrunk before uploading and kept in a **private** Supabase storage bucket: only people who entered the group password can see them. The free plan has 1 GB of photo space, which is a few thousand photos.
+
+"Remove" takes a pin off the board but nothing is deleted for good. **Backups** include the pins' text and dates (not the photos themselves).
+
+## Whiteboard 🖍️
+Tap **Whiteboard** at the top of the note list to draw together. You see each other's lines while they're being drawn.
+- Pick a colour and pen size, or the **Eraser**.
+- **Undo** takes back your own last line (Ctrl/Cmd + Z on a computer). **Clear** wipes the board for both of you; tap **Undo** right after to bring it back.
+- Two fingers (or Ctrl + scroll) to zoom; **Fit** shows the whole page.
+- **•••** → save the board as a picture, rename it, or start more boards with **+ New board…**
+
+**Already set up before these existed?** Run `supabase/add-whiteboard.sql` and `supabase/add-bulletin.sql` once in the SQL Editor.
+
 ## History
 Open a note and tap **History** to see earlier versions and restore one. A version is saved automatically every 10 minutes of editing, whenever the other person starts editing, and whenever a lot of text is deleted at once. Restoring is safe: the text it replaces goes into History too.
 
@@ -144,6 +166,8 @@ js/
     dialog.js           in-page confirm / name / password dialogs
     status.js           connection dot + banners
     history.js          note history panel (view + restore versions)
+    whiteboard.js       shared drawing board
+    pinboard.js         bulletin board (notes, photos, plans, moments)
 supabase/schema.sql     tables, password check, permissions, trash, history, live updates
 worker.js               serves the site + daily database keep-alive (Cloudflare)
 .github/workflows/

@@ -12,6 +12,8 @@ import { createFolderBar } from './ui/folders.js';
 import { setStatus, showBanner } from './ui/status.js';
 import { maybeShowInstallHint } from './ui/installHint.js';
 import { openHistory } from './ui/history.js';
+import { createWhiteboard } from './ui/whiteboard.js';
+import { createPinboard } from './ui/pinboard.js';
 
 const state = createNotesState();
 let store = null;
@@ -98,6 +100,76 @@ const editor = createEditor({
   onClose: () => closeNote(),
 });
 
+// ── Whiteboard ───────────────────────────────────────────────
+let board = null;          // created once the store is ready
+let boardsEnabled = false; // false until the database has the boards table
+
+async function openBoardView(id, { fromHistory = false } = {}) {
+  if (!board || !boardsEnabled) return;
+  await editor.flush();
+  if (pinboard?.isOpen) closePinsView({ fromHistory: true });
+  const opened = await board.open(id);
+  if (opened && !fromHistory && location.hash !== `#b-${opened}`) {
+    try {
+      if (history.state?.note || history.state?.board) history.replaceState({ board: opened }, '', `#b-${opened}`);
+      else history.pushState({ board: opened }, '', `#b-${opened}`);
+    } catch { /* ignore */ }
+  }
+}
+
+function closeBoardView({ fromHistory = false } = {}) {
+  if (!board?.isOpen) return;
+  board.close();
+  if (!fromHistory && location.hash.startsWith('#b-')) {
+    try {
+      if (history.state?.board) history.back();
+      else history.replaceState(null, '', location.pathname + location.search);
+    } catch { /* ignore */ }
+  }
+}
+
+async function refreshBoards() {
+  try {
+    const list = await store.listBoards?.();
+    boardsEnabled = Array.isArray(list);
+    $('boardBtn').hidden = !boardsEnabled;
+    if (boardsEnabled) board.setBoards(list);
+  } catch { /* keep what we have */ }
+  try {
+    pinsEnabled = (await pinboard.load()) || pinsEnabled;
+    $('pinBtn').hidden = !pinsEnabled;
+  } catch { /* keep what we have */ }
+  $('spaces').hidden = !boardsEnabled && !pinsEnabled;
+}
+
+// ── Bulletin board ───────────────────────────────────────────
+let pinboard = null;
+let pinsEnabled = false;
+
+async function openPinsView({ fromHistory = false } = {}) {
+  if (!pinboard || !pinsEnabled) return;
+  await editor.flush();
+  if (board?.isOpen) closeBoardView({ fromHistory: true });
+  await pinboard.open();
+  if (!fromHistory && location.hash !== '#pins') {
+    try {
+      if (history.state?.note || history.state?.board) history.replaceState({ pins: true }, '', '#pins');
+      else history.pushState({ pins: true }, '', '#pins');
+    } catch { /* ignore */ }
+  }
+}
+
+function closePinsView({ fromHistory = false } = {}) {
+  if (!pinboard?.isOpen) return;
+  pinboard.close();
+  if (!fromHistory && location.hash === '#pins') {
+    try {
+      if (history.state?.pins) history.back();
+      else history.replaceState(null, '', location.pathname + location.search);
+    } catch { /* ignore */ }
+  }
+}
+
 // ── Rendering & navigation ───────────────────────────────────
 function render() {
   const folders = state.folders();
@@ -147,6 +219,11 @@ function closeNote({ fromHistory = false } = {}) {
 }
 
 window.addEventListener('popstate', async () => {
+  if (location.hash === '#pins') { if (!pinboard?.isOpen) openPinsView({ fromHistory: true }); return; }
+  if (pinboard?.isOpen) closePinsView({ fromHistory: true });
+  const b = location.hash.match(/^#b-(.+)$/);
+  if (b) { if (board?.currentId !== b[1]) openBoardView(b[1], { fromHistory: true }); return; }
+  if (board?.isOpen) closeBoardView({ fromHistory: true });
   const m = location.hash.match(/^#n-(.+)$/);
   if (m && state.has(m[1])) {
     if (editor.currentId !== m[1]) openNote(m[1], { fromHistory: true });
@@ -232,8 +309,8 @@ async function backupMenu() {
       { value: 'import', label: 'Restore from a backup', hint: 'Adds the notes into a new folder' },
     ],
   });
-  if (pick === 'json') await saveFile(backupFileName('json'), backupJSON(state.all(), state.folders()), 'application/json');
-  else if (pick === 'txt') await saveFile(backupFileName('txt'), backupText(state.all(), state.folders()), 'text/plain');
+  if (pick === 'json') await saveFile(backupFileName('json'), backupJSON(state.all(), state.folders(), pinboard?.all() || []), 'application/json');
+  else if (pick === 'txt') await saveFile(backupFileName('txt'), backupText(state.all(), state.folders(), pinboard?.all() || []), 'text/plain');
   else if (pick === 'import') $('importFile').click();
 }
 
@@ -314,6 +391,8 @@ async function refresh() {
 function handleEvent(evt) {
   if (evt.type === 'folder-upsert') { if (evt.folder) state.upsertFolder(evt.folder); return; }
   if (evt.type === 'folder-delete') { if (evt.id) state.removeFolder(evt.id); return; }
+  if (evt.type === 'board-upsert') { if (evt.board && board) board.upsertBoard(evt.board); return; }
+  if (evt.type === 'pin-upsert') { if (evt.pin && pinboard) pinboard.upsert(evt.pin); return; }
   if (evt.type === 'delete') {
     if (!evt.id) return;
     if (evt.id === editor.currentId) closeNote();
@@ -364,6 +443,8 @@ async function init() {
 
   const created = await createStore();
   store = created.store;
+  board = createWhiteboard({ store, onClose: () => closeBoardView() });
+  pinboard = createPinboard({ store, onClose: () => closePinsView() });
 
   setStatus('', 'Checking access…');
   let access;
@@ -384,6 +465,8 @@ async function init() {
   $('newBtn').disabled = false;
   $('trashBtn').onclick = () => setView(view === 'trash' ? 'notes' : 'trash');
   $('backupBtn').onclick = backupMenu;
+  $('boardBtn').onclick = () => openBoardView();
+  $('pinBtn').onclick = () => openPinsView();
 
   // Subscribe first so nothing is missed while the first list loads.
   let wasOffline = false;
@@ -392,7 +475,7 @@ async function init() {
     if (s === 'live') {
       clearTimeout(loadTimer);
       setStatus('live', 'Live · synced');
-      if (wasOffline) refresh();   // catch up on anything missed while offline
+      if (wasOffline) { refresh(); if (board) refreshBoards(); }   // catch up on anything missed while offline
       wasOffline = false;
     } else if (s === 'offline') {
       wasOffline = true;
@@ -405,12 +488,16 @@ async function init() {
   store.cleanupTrash().catch(() => {});
   if (created.mode !== 'local') maybeShowInstallHint();
   await refresh();
+  await refreshBoards();
 
   const m = location.hash.match(/^#n-(.+)$/);
   if (m && state.has(m[1])) {
     if (state.get(m[1]).deleted_at) setView('trash');
     openNote(m[1]);
   }
+  const bm = location.hash.match(/^#b-(.+)$/);
+  if (bm) openBoardView(bm[1], { fromHistory: true });
+  if (location.hash === '#pins') openPinsView({ fromHistory: true });
 
   // Keep "5m ago" labels fresh.
   setInterval(render, 60_000);

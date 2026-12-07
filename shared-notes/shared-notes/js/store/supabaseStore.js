@@ -11,6 +11,8 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
     auth: { persistSession: true, autoRefreshToken: true, storageKey: 'shared-notes.auth' },
   });
 
+  const imageUrls = new Map();   // photo path → { url, until }
+
   const check = ({ data, error }) => {
     if (error) {
       // PGRST116 = .single() matched zero rows → gone, or no longer allowed
@@ -55,6 +57,12 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
           if (p.eventType === 'DELETE') onEvent({ type: 'folder-delete', id: p.old?.id });
           else onEvent({ type: 'folder-upsert', folder: p.new });
         })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'boards' }, (p) => {
+          if (p.new?.id) onEvent({ type: 'board-upsert', board: p.new });
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'pins' }, (p) => {
+          if (p.new?.id) onEvent({ type: 'pin-upsert', pin: p.new });
+        })
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') onStatus('live');
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') onStatus('offline');
@@ -80,6 +88,91 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
         throw new Error(error.message);
       }
       return data;
+    },
+
+    // ── Bulletin board ──────────────────────────────────────
+    async listPins() {
+      const { data, error } = await sb.from('pins').select('*').is('deleted_at', null).order('z').limit(2000);
+      if (error) {
+        if (/pins/i.test(error.message || '')) return null;   // add-bulletin.sql not run yet
+        throw new Error(error.message);
+      }
+      return data;
+    },
+    async createPin(fields) { return check(await sb.from('pins').insert(fields).select().single()); },
+    async updatePin(id, patch) { return check(await sb.from('pins').update(patch).eq('id', id).select().single()); },
+    async uploadPinImage(blob) {
+      const d = new Date();
+      const path = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.jpg`;
+      const { error } = await sb.storage.from('pins').upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+      if (error) throw new Error(error.message);
+      return path;
+    },
+    async pinImageUrl(path) {
+      const hit = imageUrls.get(path);
+      if (hit && hit.until > Date.now()) return hit.url;
+      const { data, error } = await sb.storage.from('pins').createSignedUrl(path, 60 * 60 * 24);
+      if (error) throw new Error(error.message);
+      imageUrls.set(path, { url: data.signedUrl, until: Date.now() + 60 * 60 * 23 * 1000 });
+      return data.signedUrl;
+    },
+
+    // ── Whiteboard ──────────────────────────────────────────
+    async listBoards() {
+      const { data, error } = await sb.from('boards').select('*').is('deleted_at', null).order('created_at');
+      if (error) {
+        if (/boards/i.test(error.message || '')) return null;   // add-whiteboard.sql not run yet
+        throw new Error(error.message);
+      }
+      return data;
+    },
+    async createBoard(name) { return check(await sb.from('boards').insert({ name }).select().single()); },
+    async renameBoard(id, name) { return check(await sb.from('boards').update({ name }).eq('id', id).select().single()); },
+    async deleteBoard(id) { return check(await sb.from('boards').update({ deleted_at: new Date().toISOString() }).eq('id', id).select().single()); },
+
+    async listStrokes(boardId) {
+      const all = [];
+      for (let from = 0; ; from += 1000) {
+        const page = check(await sb.from('board_strokes').select('*')
+          .eq('board_id', boardId).is('hidden_at', null).order('seq').range(from, from + 999));
+        all.push(...page);
+        if (page.length < 1000) return all;
+      }
+    },
+    async addStroke(stroke) { return check(await sb.from('board_strokes').insert(stroke).select().single()); },
+    async hideStroke(id) {
+      check(await sb.from('board_strokes').update({ hidden_at: new Date().toISOString() }).eq('id', id));
+    },
+    async clearBoard(boardId, batch) {
+      check(await sb.from('board_strokes').update({ hidden_at: new Date().toISOString(), hidden_batch: batch })
+        .eq('board_id', boardId).is('hidden_at', null));
+    },
+    async unclearBoard(boardId, batch) {
+      check(await sb.from('board_strokes').update({ hidden_at: null }).eq('board_id', boardId).eq('hidden_batch', batch));
+    },
+
+    /** Live board: saved lines via the change feed, lines-in-progress via a private channel. */
+    openBoard(boardId, { onStroke, onDraft, onDraftEnd, onStatus = () => {} }) {
+      const saved = sb.channel(`strokes-${boardId}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'board_strokes', filter: `board_id=eq.${boardId}` },
+          (p) => { if (p.new?.id) onStroke(p.new); })
+        .subscribe((st) => {
+          if (st === 'SUBSCRIBED') onStatus('live');
+          else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') onStatus('offline');
+        });
+      let live = null;
+      (async () => {
+        try { await sb.realtime.setAuth?.(); } catch { /* older client: sets auth itself */ }
+        live = sb.channel(`board:${boardId}`, { config: { private: true, broadcast: { self: false } } })
+          .on('broadcast', { event: 'draft' }, ({ payload }) => onDraft(payload))
+          .on('broadcast', { event: 'end' }, ({ payload }) => onDraftEnd(payload))
+          .subscribe();
+      })();
+      return {
+        sendDraft: (payload) => live?.send({ type: 'broadcast', event: 'draft', payload }),
+        sendEnd: (payload) => live?.send({ type: 'broadcast', event: 'end', payload }),
+        close: () => { sb.removeChannel(saved); if (live) sb.removeChannel(live); },
+      };
     },
 
     async cleanupTrash() {
