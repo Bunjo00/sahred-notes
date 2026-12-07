@@ -405,3 +405,45 @@ main { position: relative; }
 }
 /* The folder row keeps its own custom bar */
 .folders { scrollbar-width: none; }
+
+/* ── Custom background ──────────────────────────────────────── */
+.bg-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.bg-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.bg-dim { position: absolute; inset: 0; background: #000; opacity: var(--bg-dim, .25); }
+.app { position: relative; z-index: 1; }
+body.has-bg { background: #000; }
+/* Glass panels: the background shows through, text stays readable */
+body.has-bg aside {
+  background: color-mix(in srgb, var(--bg) 52%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15); backdrop-filter: blur(10px) saturate(1.15); }
+body.has-bg main {
+  background: color-mix(in srgb, var(--panel) 60%, transparent);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+body.has-bg .search, body.has-bg .chip:not(.on), body.has-bg .space, body.has-bg .farrow:not(:disabled) { background: color-mix(in srgb, var(--panel) 80%, transparent); }
+body.has-bg .item:hover { background: color-mix(in srgb, var(--hover) 75%, transparent); }
+body.has-bg .item.active { background: color-mix(in srgb, var(--sel) 85%, transparent); }
+@media (max-width: 760px) {
+  body.has-bg aside { background: color-mix(in srgb, var(--bg) 62%, transparent); }
+  body.has-bg main { background: color-mix(in srgb, var(--panel) 68%, transparent); }
+}
+
+.foot-actions { display: flex; align-items: center; gap: 2px; }
+.bg-btn { font-size: 16px; }
+
+.bg-modal .bgcard { max-width: 420px; max-height: 92vh; overflow: auto; }
+.seg { display: flex; padding: 3px; border-radius: 11px; background: var(--hover); margin-bottom: 10px; }
+.seg button { flex: 1; padding: 8px 10px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+.bg-hint { font-size: 13px !important; margin: 0 0 10px !important; }
+.bg-preview { aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden; background: var(--bg); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }
+.bg-preview img, .bg-preview video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bg-note { font-size: 12px !important; color: var(--accent) !important; margin: 8px 0 0 !important; }
+.bg-note:empty { display: none; }
+.bg-row { display: flex; align-items: center; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+.bg-dimrow { margin-bottom: 8px; }
+.bg-dimrow input { width: 100%; accent-color: var(--accent); }
+.bg-small { font-size: 12px !important; margin: 4px 0 14px !important; }
+@media (max-width: 760px) {
+  .bg-modal { align-items: stretch; padding: 0; }
+  .bg-modal .bgcard { max-width: none; max-height: none; height: 100%; border-radius: 0; padding: max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); }
+}

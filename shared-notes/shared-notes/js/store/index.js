@@ -19,6 +19,11 @@
  *   uploadMedia(blob, folder)    → Promise<path>   (photos & voice memos, private)
  *   mediaUrl(path)               → Promise<url>    (short-lived link to view / play it)
  *
+ *   Settings (backgrounds):
+ *   getSettings(keys)            → Promise<Setting[] | null>  (null = database not upgraded yet)
+ *   setSetting(key, value, by)   → Promise<Setting>   keys: 'bg:shared' | 'bg:device:<clientId>'
+ *        onEvent({ type: 'setting-upsert', setting }) also arrives through subscribe()
+ *
  *   Voice memos on notes:
  *   listNoteMedia(noteId)        → Promise<Media[] | null>   (null = database not upgraded yet)
  *   addNoteMedia({ note_id, path, secs, created_by, editor_id }) / removeNoteMedia(id, by)
