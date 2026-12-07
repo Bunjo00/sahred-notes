@@ -66,6 +66,9 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
         .on('postgres_changes', { event: '*', schema: 'public', table: 'note_media' }, (p) => {
           if (p.new?.id) onEvent({ type: 'media-upsert', media: p.new });
         })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, (p) => {
+          if (p.new?.key) onEvent({ type: 'setting-upsert', setting: p.new });
+        })
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') onStatus('live');
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') onStatus('offline');
@@ -107,7 +110,7 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
     // ── Photos & voice memos (private "media" bucket) ────────
     async uploadMedia(blob, folder = 'photos') {
       const type = (blob.type || 'application/octet-stream').split(';')[0];
-      const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a',
+      const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a',
         'audio/aac': 'aac', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/wav': 'wav' }[type] || 'bin';
       const d = new Date();
       const path = `${folder}/${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.${ext}`;
@@ -122,6 +125,19 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
       if (error) throw new Error(error.message);
       mediaUrls.set(path, { url: data.signedUrl, until: Date.now() + 60 * 60 * 23 * 1000 });
       return data.signedUrl;
+    },
+
+    // ── Settings (backgrounds) ──────────────────────────────
+    async getSettings(keys) {
+      const { data, error } = await sb.from('app_settings').select('*').in('key', keys);
+      if (error) {
+        if (/app_settings/i.test(error.message || '')) return null;   // add-backgrounds.sql not run yet
+        throw new Error(error.message);
+      }
+      return data;
+    },
+    async setSetting(key, value, by) {
+      return check(await sb.from('app_settings').upsert({ key, value, updated_by: by }).select().single());
     },
 
     // ── Voice memos on notes ────────────────────────────────

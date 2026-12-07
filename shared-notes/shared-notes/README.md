@@ -128,6 +128,16 @@ Photos are shrunk before uploading and kept in a **private** Supabase storage bu
 ## Folders on phones
 When there are more folders than fit, use the **‹ ›** arrows or drag the **bar under the folders**. With a mouse you can also drag the row itself or use the scroll wheel.
 
+## Backgrounds 🎨
+Tap **🎨** at the bottom of the note list.
+- **Shared with both**: you both see it.
+- **Only this device**: just this phone/computer sees it, and it replaces the shared one there. Remove it to go back to the shared one.
+- Upload a **picture**, an **animated GIF**, or a short **video** (MP4/WebM, up to 20 MB; it loops silently). Big photos are resized; GIFs and videos are kept as they are so they stay animated.
+- **Dim** slider makes busy backgrounds easier to read on. The note panels turn see-through ("glass") over it.
+- Videos pause when the app is in the background, and don't play if your phone has *Reduce Motion* on.
+
+**Already set up before backgrounds existed?** Run `supabase/add-backgrounds.sql` once in the SQL Editor.
+
 ## Hiding the sidebar
 On a computer or tablet, the sidebar button next to **+ New** folds the note list away so a note gets the whole screen; the button in the top-left corner brings it back (or press **Ctrl + \\**). Each device remembers your choice.
 
@@ -182,6 +192,7 @@ js/
     whiteboard.js       shared drawing board
     pinboard.js         bulletin board (notes, photos, plans, moments, voice)
     voice.js            voice memo recorder + play button
+    background.js       shared / per-device backgrounds (picture, GIF, video)
 supabase/schema.sql     tables, password check, permissions, trash, history, live updates
 worker.js               serves the site + daily database keep-alive (Cloudflare)
 .github/workflows/

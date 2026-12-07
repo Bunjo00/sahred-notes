@@ -19,7 +19,7 @@ export function createLocalStore() {
   const writeFolders = (f) => safeStorage.set(FKEY, JSON.stringify(f));
   const VKEY = `${KEY}.versions`;
   const BKEY = `${KEY}.boards`, SKEY = `${KEY}.strokes`;
-  const PKEY = `${KEY}.pins`, MKEY = `${KEY}.media`;
+  const PKEY = `${KEY}.pins`, MKEY = `${KEY}.media`, GKEY = `${KEY}.settings`;
   const readJSON = (k) => { try { return JSON.parse(safeStorage.get(k) || '{}'); } catch { return {}; } };
   const writeJSON = (k, v) => safeStorage.set(k, JSON.stringify(v));
   const boardBus = 'BroadcastChannel' in window ? new BroadcastChannel(`${KEY}.board`) : null;
@@ -105,6 +105,13 @@ export function createLocalStore() {
       return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
     },
     async mediaUrl(path) { return path; },
+
+    async getSettings(keys) { const all = readJSON(GKEY); return keys.filter((k) => all[k]).map((k) => all[k]); },
+    async setSetting(key, value, by) {
+      const all = readJSON(GKEY); all[key] = { key, value, updated_by: by, updated_at: now() }; writeJSON(GKEY, all);
+      broadcast({ type: 'setting-upsert', setting: all[key] });
+      return all[key];
+    },
 
     async listNoteMedia(noteId) {
       return Object.values(readJSON(MKEY)).filter((m) => m.note_id === noteId && !m.deleted_at).sort((a, b) => a.created_at.localeCompare(b.created_at));

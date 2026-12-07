@@ -15,6 +15,7 @@ import { openHistory } from './ui/history.js';
 import { createWhiteboard } from './ui/whiteboard.js';
 import { createPinboard } from './ui/pinboard.js';
 import { recordVoice, voicePlayer, canRecord } from './ui/voice.js';
+import { createBackground } from './ui/background.js';
 
 const state = createNotesState();
 let store = null;
@@ -146,6 +147,8 @@ async function refreshBoards() {
   } catch { /* keep what we have */ }
   $('spaces').hidden = !boardsEnabled && !pinsEnabled;
 }
+
+let background = null;
 
 // ── Bulletin board ───────────────────────────────────────────
 let pinboard = null;
@@ -476,6 +479,7 @@ function handleEvent(evt) {
   if (evt.type === 'board-upsert') { if (evt.board && board) board.upsertBoard(evt.board); return; }
   if (evt.type === 'pin-upsert') { if (evt.pin && pinboard) pinboard.upsert(evt.pin); return; }
   if (evt.type === 'media-upsert') { if (evt.media?.note_id) upsertMemo(evt.media); return; }
+  if (evt.type === 'setting-upsert') { if (evt.setting && background) background.upsert(evt.setting); return; }
   if (evt.type === 'delete') {
     if (!evt.id) return;
     if (evt.id === editor.currentId) closeNote();
@@ -528,6 +532,9 @@ async function init() {
   store = created.store;
   board = createWhiteboard({ store, onClose: () => closeBoardView() });
   pinboard = createPinboard({ store, onClose: () => closePinsView() });
+  background = createBackground({ store });
+  background.load().then((ok) => { $('bgBtn').hidden = !ok; });
+  $('bgBtn').onclick = () => background.open();
 
   setStatus('', 'Checking access…');
   let access;
@@ -559,7 +566,7 @@ async function init() {
     if (s === 'live') {
       clearTimeout(loadTimer);
       setStatus('live', 'Live · synced');
-      if (wasOffline) { refresh(); if (board) refreshBoards(); }   // catch up on anything missed while offline
+      if (wasOffline) { refresh(); if (board) refreshBoards(); if (background && !background.enabled) background.load().then((ok) => { $('bgBtn').hidden = !ok; }); }   // catch up on anything missed while offline
       wasOffline = false;
     } else if (s === 'offline') {
       wasOffline = true;

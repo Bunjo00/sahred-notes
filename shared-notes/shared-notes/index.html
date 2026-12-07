@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+  <div class="bg-layer" id="bgLayer" aria-hidden="true"></div>
   <div class="app" id="app">
     <aside>
       <div class="brand">
@@ -56,7 +57,10 @@
       <input type="file" id="importFile" accept=".json,application/json" hidden>
       <div class="footer">
         <div class="status"><span class="dot" id="dot"></span><span id="conn">Connecting…</span></div>
-        <button class="me" id="meBtn" title="Change your name"></button>
+        <div class="foot-actions">
+          <button class="me bg-btn" id="bgBtn" type="button" title="Background" aria-label="Change the background" hidden>🎨</button>
+          <button class="me" id="meBtn" title="Change your name"></button>
+        </div>
       </div>
     </aside>
 
@@ -159,6 +163,30 @@
         <button type="button" class="btn" id="voiceCancel">Cancel</button>
         <button type="button" class="btn primary" id="voiceSave" disabled>Save</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal bg-modal" id="bgModal">
+    <div class="card bgcard" role="dialog" aria-labelledby="bgTitle">
+      <h3 id="bgTitle">Background</h3>
+      <div class="seg" id="bgScope">
+        <button type="button" data-scope="bg:shared">Shared with both</button>
+        <button type="button" data-scope="device">Only this device</button>
+      </div>
+      <p class="bg-hint" id="bgHint"></p>
+      <div class="bg-preview" id="bgPreview"></div>
+      <p class="bg-note" id="bgNote"></p>
+      <div class="bg-row">
+        <button type="button" class="btn primary" id="bgUpload">Upload picture or video…</button>
+        <button type="button" class="btn danger-text" id="bgRemove">Remove</button>
+        <input type="file" id="bgFile" accept="image/*,video/mp4,video/webm,video/quicktime" hidden>
+      </div>
+      <div class="bg-dimrow" id="bgDimRow">
+        <label for="bgDim" class="flabel">Dim the background <span id="bgDimValue"></span></label>
+        <input type="range" id="bgDim" min="0" max="80" step="5">
+      </div>
+      <p class="bg-small">Pictures, animated GIFs, or short videos (MP4/WebM) up to 20 MB. Videos play silently on a loop.</p>
+      <div class="row"><button type="button" class="btn" id="bgDone">Done</button></div>
     </div>
   </div>
 
