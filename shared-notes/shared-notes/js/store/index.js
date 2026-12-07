@@ -11,6 +11,7 @@
  *   create(fields)               → Promise<Note>
  *   update(id, patch)            → Promise<Note>    (rejects NotFoundError if gone)
  *   cleanupTrash()               → Promise<void>    (drops trash older than 30 days)
+ *   listVersions(noteId)         → Promise<Version[]> (earlier versions, newest first)
  *
  *   listFolders()                → Promise<Folder[]>
  *   createFolder(name)           → Promise<Folder>
@@ -20,6 +21,7 @@
  * Note   = { id, title, body, pinned, folder_id, updated_by, editor_id,
  *            created_at, updated_at, deleted_at, deleted_by }
  * Folder = { id, name, created_at }
+ * Version = { id, title, body, edited_by, edited_at }
  *
  * "Move to folder" means update(id, { folder_id }) (null = unfiled).
  *

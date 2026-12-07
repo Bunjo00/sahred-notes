@@ -17,6 +17,21 @@ export function createLocalStore() {
   const FKEY = `${KEY}.folders`;
   const readFolders = () => { try { return JSON.parse(safeStorage.get(FKEY) || '{}'); } catch { return {}; } };
   const writeFolders = (f) => safeStorage.set(FKEY, JSON.stringify(f));
+  const VKEY = `${KEY}.versions`;
+  const readVersions = () => { try { return JSON.parse(safeStorage.get(VKEY) || '{}'); } catch { return {}; } };
+
+  // Mirrors notes_snapshot() in supabase/schema.sql.
+  function snapshot(old, note) {
+    if (!old.title && !old.body) return;
+    const all = readVersions();
+    const list = all[old.id] || [];
+    const last = list[0] ? Date.parse(list[0].saved_at) : 0;
+    if (Date.now() - last > 10 * 60e3 || note.editor_id !== old.editor_id || note.body.length < old.body.length / 2) {
+      list.unshift({ id: randomId(), title: old.title, body: old.body, edited_by: old.updated_by, edited_at: old.updated_at, saved_at: now() });
+      all[old.id] = list.slice(0, 100);
+      safeStorage.set(VKEY, JSON.stringify(all));
+    }
+  }
 
   return {
     async ensureAccess() { return 'ok'; },
@@ -49,7 +64,7 @@ export function createLocalStore() {
       if (!old) throw new NotFoundError();
       const note = { ...old, ...patch };
       const textChanged = note.title !== old.title || note.body !== old.body;
-      if (textChanged) note.updated_at = now();
+      if (textChanged) { note.updated_at = now(); snapshot(old, note); }
       else Object.assign(note, { updated_at: old.updated_at, updated_by: old.updated_by, editor_id: old.editor_id });
       if (note.deleted_at && !old.deleted_at) note.deleted_at = now();
       else if (note.deleted_at) note.deleted_at = old.deleted_at;
@@ -57,6 +72,10 @@ export function createLocalStore() {
       db[id] = note; write(db);
       broadcast({ type: 'upsert', note });
       return note;
+    },
+
+    async listVersions(noteId) {
+      return readVersions()[noteId] || [];
     },
 
     async cleanupTrash() {

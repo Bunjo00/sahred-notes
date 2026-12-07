@@ -35,7 +35,11 @@
       </div>
       <div class="folder-actions" id="folderActions" hidden></div>
       <div class="list" id="list"><div class="empty-list">Loading notes…</div></div>
-      <button class="trash-link" id="trashBtn">Trash</button>
+      <div class="side-links">
+        <button class="trash-link" id="trashBtn">Trash</button>
+        <button class="trash-link" id="backupBtn">Backup</button>
+      </div>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
       <div class="footer">
         <div class="status"><span class="dot" id="dot"></span><span id="conn">Connecting…</span></div>
         <button class="me" id="meBtn" title="Change your name"></button>
@@ -43,7 +47,6 @@
     </aside>
 
     <main>
-      <div class="banner" id="banner"></div>
       <div class="toolbar" id="toolbar" hidden>
         <button class="back" id="backBtn">‹ Notes</button>
         <span class="saved" id="saved"></span>
@@ -51,6 +54,7 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
           <select id="folderSelect" aria-label="Folder"></select>
         </label>
+        <button class="tb" id="historyBtn" title="Earlier versions">History</button>
         <button class="tb" id="pinBtn">Pin</button>
         <button class="tb del" id="delBtn">Delete</button>
         <button class="tb on" id="restoreBtn" hidden>Restore</button>
@@ -69,17 +73,37 @@
     </main>
   </div>
 
+  <div class="banner" id="banner" role="status" aria-live="polite"></div>
+
   <div class="modal" id="modal">
     <form class="card" id="modalCard">
       <h3 id="modalTitle"></h3>
       <p id="modalText"></p>
       <input class="field" id="modalInput" maxlength="40" autocomplete="off" hidden>
       <div class="error" id="modalError" hidden></div>
+      <div class="choices" id="modalChoices" hidden></div>
       <div class="row">
         <button type="button" class="btn" id="modalCancel">Cancel</button>
         <button type="submit" class="btn primary" id="modalOk">OK</button>
       </div>
     </form>
+  </div>
+
+  <div class="modal history" id="historyModal">
+    <div class="card hcard" role="dialog" aria-label="Note history">
+      <div class="hhead">
+        <h3>History</h3>
+        <button type="button" class="btn" id="historyClose">Close</button>
+      </div>
+      <div class="hgrid">
+        <div class="hlist" id="historyList"></div>
+        <div class="hpane">
+          <div class="hinfo"><button type="button" class="hback" id="historyBack">‹ Versions</button><span id="historyInfo"></span></div>
+          <div class="hpreview" id="historyPreview"></div>
+          <div class="row"><button type="button" class="btn primary" id="historyRestore" disabled>Restore this version</button></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="js/main.js"></script>

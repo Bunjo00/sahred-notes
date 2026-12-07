@@ -1,7 +1,7 @@
 name: Keep Supabase awake
 on:
   schedule:
-    - cron: '23 5 */3 * *'
+    - cron: '23 5 * * *'   # daily (backup for the Cloudflare cron in wrangler.jsonc)
   workflow_dispatch:
 jobs:
   ping:
