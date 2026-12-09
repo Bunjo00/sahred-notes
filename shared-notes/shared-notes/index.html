@@ -38,6 +38,12 @@
         <button type="button" class="space" id="pinsBtn" hidden><span aria-hidden="true">📌</span> Bulletin board</button>
         <button type="button" class="space" id="boardBtn" hidden><span aria-hidden="true">🖍️</span> Whiteboard</button>
       </div>
+      <div class="callbar" id="callBar" hidden>
+        <span class="presence" id="presence"><span class="pdot"></span><span id="presenceText">Nobody else is online</span></span>
+        <button type="button" class="callbtn" id="callVoice" title="Voice call" aria-label="Voice call" disabled>📞</button>
+        <button type="button" class="callbtn" id="callVideo" title="Video call" aria-label="Video call" disabled>🎥</button>
+        <button type="button" class="callbtn priv" id="callPrivate" aria-pressed="false">🛡️</button>
+      </div>
       <input class="search" id="search" placeholder="Search notes" autocomplete="off">
       <div class="folderbar" id="folderBar" hidden>
         <div class="frow">
@@ -187,6 +193,29 @@
       </div>
       <p class="bg-small">Pictures, animated GIFs, or short videos (MP4/WebM) up to 20 MB. Videos play silently on a loop.</p>
       <div class="row"><button type="button" class="btn" id="bgDone">Done</button></div>
+    </div>
+  </div>
+
+  <div class="call" id="call" hidden>
+    <video id="callRemote" autoplay playsinline></video>
+    <div class="call-avatar" id="callAvatar" aria-hidden="true"></div>
+    <div class="call-top">
+      <div class="call-name" id="callName"></div>
+      <div class="call-status" id="callStatus"></div>
+      <div class="call-code" id="callCode"></div>
+    </div>
+    <video id="callLocal" autoplay playsinline muted></video>
+    <div class="call-incoming" id="callIncoming" hidden>
+      <button type="button" class="cbtn red" id="callDecline" aria-label="Decline">✕<span>Decline</span></button>
+      <button type="button" class="cbtn green" id="callAccept" aria-label="Answer">📞<span>Answer</span></button>
+      <button type="button" class="cbtn green" id="callAcceptVideo" aria-label="Answer with video">🎥<span>Video</span></button>
+    </div>
+    <div class="call-controls" id="callControls">
+      <button type="button" class="cbtn" id="callMute">🎙️</button>
+      <button type="button" class="cbtn" id="callCam">📷</button>
+      <button type="button" class="cbtn" id="callFlip" aria-label="Switch camera" title="Switch camera">🔄</button>
+      <button type="button" class="cbtn" id="callScreen">🖥️</button>
+      <button type="button" class="cbtn red" id="callEnd" aria-label="Hang up" title="Hang up">✕</button>
     </div>
   </div>
 

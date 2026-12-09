@@ -138,6 +138,28 @@ Tap **🎨** at the bottom of the note list.
 
 **Already set up before backgrounds existed?** Run `supabase/add-backgrounds.sql` once in the SQL Editor.
 
+## Calls 📞 🎥 🖥️
+Under the bulletin/whiteboard buttons you'll see who else has the app open (green dot). Tap **📞** for a voice call or **🎥** for a video call. The other person gets a ringing screen with **Answer**, **Video** or **Decline**. During a call: mute, camera on/off, switch camera (phones), **share your screen** (computers), hang up.
+
+- **It only rings while the app is open** on the other device (a web app can't ring a closed phone). On iPhone, keep the app on screen during a call.
+- If one of you has the app open on two devices, both ring; answering on one stops the other.
+- **Screen sharing** works from computers (Chrome, Edge, Firefox, Safari on Mac). iPhones and iPads can watch a shared screen but can't share theirs.
+
+**How safe it is**
+- Every call is **encrypted** (browsers don't allow unencrypted calls). Audio and video go **straight between your two devices**, or, on networks that block that, through Cloudflare's relay, which only passes along encrypted data it can't read. **Nothing is recorded or stored.**
+- Only devices that entered the group password can ring, answer or use the relay. Relay keys are handed out by `worker.js` only after checking membership, and stop working after 6 hours.
+- **Security code:** during a call both screens show 🔒 and 4 emojis. If you both see the **same 4 emojis**, nobody else is in the middle of the call.
+- **🛡️ Private mode** (next to the call buttons) sends calls through the relay so neither side sees the other's IP address. It needs the relay set up (below).
+
+**Set up the relay (recommended, free, ~2 minutes).** Calls work on most networks without it, but some mobile networks need it.
+1. Cloudflare dashboard → **Realtime** → **TURN Server** → **Create**. Copy the **Key ID** and **API token**.
+2. **Workers & Pages** → your **sahred-notes** Worker → **Settings** → **Variables and Secrets** → add two **Secrets**: `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`.
+3. That's it: the next call uses it. The first 1,000 GB a month are free (a video call uses roughly 0.5–1.5 GB an hour, and only when relayed).
+
+⚠️ Internet calling is restricted in some countries (for example the UAE allows it only through licensed apps). Check what applies where you are.
+
+**Already set up before calls existed?** Run `supabase/add-calls.sql` once in the SQL Editor.
+
 ## Hiding the sidebar
 On a computer or tablet, the sidebar button next to **+ New** folds the note list away so a note gets the whole screen; the button in the top-left corner brings it back (or press **Ctrl + \\**). Each device remembers your choice.
 
@@ -193,8 +215,9 @@ js/
     pinboard.js         bulletin board (notes, photos, plans, moments, voice)
     voice.js            voice memo recorder + play button
     background.js       shared / per-device backgrounds (picture, GIF, video)
+    call.js             voice / video calls + screen sharing (WebRTC)
 supabase/schema.sql     tables, password check, permissions, trash, history, live updates
-worker.js               serves the site + daily database keep-alive (Cloudflare)
+worker.js               serves the site, call relay keys (members only), daily keep-alive
 .github/workflows/
   keep-alive.yml        pings Supabase daily (backup for worker.js)
 ```

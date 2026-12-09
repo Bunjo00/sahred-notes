@@ -417,16 +417,16 @@ begin
   end loop;
 end $$;
 
--- …and lines still being drawn travel on a private channel ("board:<id>")
--- that only members can listen to or send on.
+-- …and lines still being drawn ("board:<id>") and call set-up messages ("call:…")
+-- travel on private channels that only members can listen to or send on.
 drop policy if exists "whiteboard live: members can listen" on realtime.messages;
 drop policy if exists "whiteboard live: members can send"   on realtime.messages;
 create policy "whiteboard live: members can listen" on realtime.messages
   for select to authenticated
-  using ((select public.is_member()) and (select realtime.topic()) like 'board:%');
+  using ((select public.is_member()) and ((select realtime.topic()) like 'board:%' or (select realtime.topic()) like 'call:%'));
 create policy "whiteboard live: members can send" on realtime.messages
   for insert to authenticated
-  with check ((select public.is_member()) and (select realtime.topic()) like 'board:%');
+  with check ((select public.is_member()) and ((select realtime.topic()) like 'board:%' or (select realtime.topic()) like 'call:%'));
 
 -- (Below: bulletin board. Same as add-bulletin.sql.)
 -- ── Pins ─────────────────────────────────────────────────────

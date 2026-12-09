@@ -106,6 +106,27 @@ export function createLocalStore() {
     },
     async mediaUrl(path) { return path; },
 
+    // ── Calls (demo: between tabs of this browser) ────────────
+    async getIceServers() { return { iceServers: [], relay: false }; },
+    openCall({ me, onSignal, onPresence, onStatus = () => {} }) {
+      const bus = 'BroadcastChannel' in window ? new BroadcastChannel(`${KEY}.call`) : null;
+      const peers = new Map();
+      const report = () => { const now = Date.now(); for (const [k, v] of peers) if (now - v.at > 5000) peers.delete(k); onPresence([...peers.values()]); };
+      const hello = () => bus?.postMessage({ t: 'hello', id: me.id, name: me.name });
+      bus?.addEventListener('message', ({ data }) => {
+        if (data.t === 'hello' && data.id !== me.id) { const fresh = !peers.has(data.id); peers.set(data.id, { id: data.id, name: data.name, at: Date.now() }); if (fresh) hello(); report(); }
+        else if (data.t === 'bye') { peers.delete(data.id); report(); }
+        else if (data.t === 'sig') onSignal(data.payload);
+      });
+      const timer = setInterval(() => { hello(); report(); }, 2000);
+      setTimeout(() => { onStatus('SUBSCRIBED'); hello(); }, 0);
+      return {
+        send: (payload) => bus?.postMessage({ t: 'sig', payload }),
+        retrack: hello,
+        close: () => { clearInterval(timer); bus?.postMessage({ t: 'bye', id: me.id }); bus?.close(); },
+      };
+    },
+
     async getSettings(keys) { const all = readJSON(GKEY); return keys.filter((k) => all[k]).map((k) => all[k]); },
     async setSetting(key, value, by) {
       const all = readJSON(GKEY); all[key] = { key, value, updated_by: by, updated_at: now() }; writeJSON(GKEY, all);

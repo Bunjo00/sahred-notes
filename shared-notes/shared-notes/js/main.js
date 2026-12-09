@@ -16,6 +16,7 @@ import { createWhiteboard } from './ui/whiteboard.js';
 import { createPinboard } from './ui/pinboard.js';
 import { recordVoice, voicePlayer, canRecord } from './ui/voice.js';
 import { createBackground } from './ui/background.js';
+import { createCalls } from './ui/call.js';
 
 const state = createNotesState();
 let store = null;
@@ -149,6 +150,40 @@ async function refreshBoards() {
 }
 
 let background = null;
+
+// ── Calls ────────────────────────────────────────────────────
+let calls = null;
+function setupCalls() {
+  if (!window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia) return;   // very old browser
+  calls = createCalls({ store });
+  $('callBar').hidden = false;
+  const priv = $('callPrivate');
+  const renderPriv = () => {
+    priv.setAttribute('aria-pressed', calls.privateMode ? 'true' : 'false');
+    priv.title = calls.privateMode
+      ? 'Private mode ON: calls go through the relay, so your IP address stays hidden'
+      : 'Private mode OFF: calls connect directly when possible (tap to hide your IP address)';
+  };
+  renderPriv();
+  priv.onclick = async () => {
+    if (!calls.privateMode && !(await calls.relayAvailable())) {
+      return showBanner('Private mode needs the call relay set up first (see “Calls” in the README).', 6000);
+    }
+    calls.setPrivateMode(!calls.privateMode); renderPriv();
+    showBanner(calls.privateMode ? 'Private mode on: your IP address stays hidden on calls.' : 'Private mode off.', 2500);
+  };
+  calls.onPresence((list) => {
+    const names = [...new Set(list.map((p) => p.name || 'Someone'))];
+    $('callBar').classList.toggle('someone', names.length > 0);
+    $('presenceText').textContent = names.length ? `${names.join(', ')} ${names.length > 1 ? 'are' : 'is'} online` : 'Nobody else is online';
+    $('callVoice').disabled = $('callVideo').disabled = !names.length;
+    $('callVoice').title = names.length ? `Voice call ${names.join(', ')}` : 'Voice call (nobody else is online)';
+    $('callVideo').title = names.length ? `Video call ${names.join(', ')}` : 'Video call (nobody else is online)';
+  });
+  const askNotify = () => { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); };
+  $('callVoice').onclick = () => { askNotify(); calls.start(false); };
+  $('callVideo').onclick = () => { askNotify(); calls.start(true); };
+}
 
 // ── Bulletin board ───────────────────────────────────────────
 let pinboard = null;
@@ -533,6 +568,7 @@ async function init() {
   board = createWhiteboard({ store, onClose: () => closeBoardView() });
   pinboard = createPinboard({ store, onClose: () => closePinsView() });
   background = createBackground({ store });
+  setupCalls();
   background.load().then((ok) => { $('bgBtn').hidden = !ok; });
   $('bgBtn').onclick = () => background.open();
 
@@ -549,7 +585,7 @@ async function init() {
   renderMe();
   $('meBtn').onclick = async () => {
     const n = await askName(identity.name);
-    if (n !== null) { identity.name = n; renderMe(); }
+    if (n !== null) { identity.name = n; renderMe(); calls?.rename(identity.displayName); }
   };
   $('newBtn').onclick = createNote;
   $('newBtn').disabled = false;
@@ -566,7 +602,7 @@ async function init() {
     if (s === 'live') {
       clearTimeout(loadTimer);
       setStatus('live', 'Live · synced');
-      if (wasOffline) { refresh(); if (board) refreshBoards(); if (background && !background.enabled) background.load().then((ok) => { $('bgBtn').hidden = !ok; }); }   // catch up on anything missed while offline
+      if (wasOffline) { calls?.reconnect(); refresh(); if (board) refreshBoards(); if (background && !background.enabled) background.load().then((ok) => { $('bgBtn').hidden = !ok; }); }   // catch up on anything missed while offline
       wasOffline = false;
     } else if (s === 'offline') {
       wasOffline = true;
