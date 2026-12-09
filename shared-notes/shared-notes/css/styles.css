@@ -447,3 +447,53 @@ body.has-bg .item.active { background: color-mix(in srgb, var(--sel) 85%, transp
   .bg-modal { align-items: stretch; padding: 0; }
   .bg-modal .bgcard { max-width: none; max-height: none; height: 100%; border-radius: 0; padding: max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); }
 }
+
+/* ── Calls ──────────────────────────────────────────────────── */
+.callbar { display: flex; align-items: center; gap: 4px; padding: 0 14px 10px; }
+.presence { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pdot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+.callbar.someone .pdot { background: #3f9b5b; box-shadow: 0 0 0 3px rgba(63,155,91,.18); }
+.callbar.someone .presence { color: var(--ink); font-weight: 600; }
+.callbtn { width: 36px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: 16px; display: inline-flex; align-items: center; justify-content: center; }
+.callbtn:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); }
+.callbtn:disabled { opacity: .4; cursor: default; }
+.callbtn.priv { opacity: .45; }
+.callbtn.priv[aria-pressed="true"] { opacity: 1; border-color: #3f9b5b; background: rgba(63,155,91,.12); }
+body.has-bg .callbtn { background: color-mix(in srgb, var(--panel) 80%, transparent); }
+
+.call { position: fixed; inset: 0; z-index: 30; background: #141210; color: #fff; overflow: hidden; }
+#callRemote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s; background: #000; }
+.call.has-remote-video #callRemote { opacity: 1; }
+.call.remote-screen #callRemote { object-fit: contain; }
+.call-avatar { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 132px; height: 132px; border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #f0a37f, var(--accent)); display: flex; align-items: center; justify-content: center;
+  font-family: Fraunces, serif; font-size: 58px; font-weight: 600; box-shadow: 0 0 0 10px rgba(217,100,58,.15), 0 0 0 22px rgba(217,100,58,.07); }
+.call.has-remote-video .call-avatar { display: none; }
+.call-top { position: absolute; left: 0; right: 0; top: 0; padding: max(22px, env(safe-area-inset-top)) 20px 30px; text-align: center;
+  background: linear-gradient(rgba(0,0,0,.55), transparent); pointer-events: none; }
+.call-name { font-family: Fraunces, serif; font-size: 26px; font-weight: 600; }
+.call-status { margin-top: 4px; font-size: 15px; opacity: .85; font-variant-numeric: tabular-nums; }
+.call-code { margin-top: 8px; font-size: 13px; opacity: .85; pointer-events: auto; cursor: help; }
+.call.remote-muted .call-name::after { content: ' 🔇'; font-size: 18px; }
+#callLocal { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom)); width: min(28vw, 200px); aspect-ratio: 3 / 4;
+  object-fit: cover; border-radius: 14px; background: #000; box-shadow: 0 6px 20px rgba(0,0,0,.45); display: none; }
+.call.has-local-video #callLocal { display: block; }
+#callLocal.mirror { transform: scaleX(-1); }
+@media (min-width: 761px) { #callLocal { aspect-ratio: 16 / 10; width: 240px; } }
+.call-controls, .call-incoming { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 16px;
+  padding: 26px 16px max(26px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.6)); }
+.call-incoming { gap: 34px; }
+.cbtn { position: relative; width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,.16); color: #fff; font-size: 22px;
+  display: inline-flex; align-items: center; justify-content: center; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.cbtn:hover { background: rgba(255,255,255,.26); }
+.cbtn.off { background: #fff; color: #141210; }
+.cbtn.off::after { content: ''; position: absolute; width: 34px; height: 3px; background: #d23a2a; border-radius: 2px; transform: rotate(-45deg); }
+.cbtn.on { background: var(--accent); }
+.cbtn.red { background: #d23a2a; font-size: 24px; }
+.cbtn.green { background: #2f9e57; }
+.cbtn span { position: absolute; top: 64px; font-size: 13px; white-space: nowrap; opacity: .9; }
+.call-incoming .cbtn { width: 66px; height: 66px; font-size: 26px; }
+.call-incoming .cbtn.green { animation: ringpulse 1.6s ease-in-out infinite; }
+.call-incoming { padding-bottom: max(54px, calc(env(safe-area-inset-bottom) + 30px)); }
+@keyframes ringpulse { 50% { box-shadow: 0 0 0 14px rgba(47,158,87,.2); } }
+body.in-call { overflow: hidden; }

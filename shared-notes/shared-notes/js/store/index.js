@@ -19,6 +19,11 @@
  *   uploadMedia(blob, folder)    → Promise<path>   (photos & voice memos, private)
  *   mediaUrl(path)               → Promise<url>    (short-lived link to view / play it)
  *
+ *   Calls:
+ *   getIceServers()              → Promise<{ iceServers, relay }>   (relay keys from /api/turn, members only)
+ *   openCall({ me, onSignal, onPresence, onStatus }) → { send(payload), retrack(), close() }
+ *        private members-only channel for ringing / set-up; presence = who has the app open
+ *
  *   Settings (backgrounds):
  *   getSettings(keys)            → Promise<Setting[] | null>  (null = database not upgraded yet)
  *   setSetting(key, value, by)   → Promise<Setting>   keys: 'bg:shared' | 'bg:device:<clientId>'

@@ -127,6 +127,45 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
       return data.signedUrl;
     },
 
+    // ── Calls ───────────────────────────────────────────────
+    /** Relay ("TURN") servers from our Worker, members only. Falls back to Cloudflare's free STUN. */
+    async getIceServers() {
+      const stun = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:443'] }];
+      try {
+        const { data } = await sb.auth.getSession();
+        const token = data?.session?.access_token;
+        if (!token) return { iceServers: stun, relay: false };
+        const res = await fetch('/api/turn', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+        if (!res.ok) return { iceServers: stun, relay: false };
+        const body = await res.json();
+        return body.iceServers ? { iceServers: body.iceServers, relay: true } : { iceServers: stun, relay: false };
+      } catch { return { iceServers: stun, relay: false }; }
+    },
+
+    /** Private, members-only channel for ringing + connection set-up, plus who's online. */
+    openCall({ me, onSignal, onPresence, onStatus = () => {} }) {
+      let ch = null, closed = false;
+      (async () => {
+        try { await sb.realtime.setAuth?.(); } catch { /* older client sets auth itself */ }
+        if (closed) return;
+        ch = sb.channel('call:couple', { config: { private: true, broadcast: { self: false }, presence: { key: me.id } } })
+          .on('broadcast', { event: 'sig' }, ({ payload }) => onSignal(payload))
+          .on('presence', { event: 'sync' }, () => {
+            const state = ch.presenceState();
+            onPresence(Object.entries(state).filter(([k]) => k !== me.id).map(([id, metas]) => ({ id, ...(metas[0] || {}) })));
+          })
+          .subscribe(async (st) => {
+            onStatus(st);
+            if (st === 'SUBSCRIBED') { try { await ch.track({ name: me.name, at: Date.now() }); } catch { /* ignore */ } }
+          });
+      })();
+      return {
+        send: (payload) => ch?.send({ type: 'broadcast', event: 'sig', payload }),
+        retrack: () => ch?.track({ name: me.name, at: Date.now() }),
+        close: () => { closed = true; if (ch) sb.removeChannel(ch); },
+      };
+    },
+
     // ── Settings (backgrounds) ──────────────────────────────
     async getSettings(keys) {
       const { data, error } = await sb.from('app_settings').select('*').in('key', keys);
