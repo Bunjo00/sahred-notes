@@ -108,7 +108,7 @@ Doing a backup once a month is plenty.
 ## Bulletin board 📌
 Tap **Bulletin board** at the top of the note list. It's a corkboard you both pin things to:
 - **📝 Note**: a sticky note (pick a colour)
-- **📷 Photo**: a picture with a caption
+- **📷 Photo or GIF**: a picture or an animated GIF (up to 15 MB) with a caption
 - **📅 Plan**: something to do, with a date. It shows a countdown ("in 7 days")
 - **✨ Moment**: a memory with a date, some words and optionally a photo
 - **🎙️ Voice memo**: a recorded message. Any other pin can carry a voice memo too (open it → **🎙️ Record**)
