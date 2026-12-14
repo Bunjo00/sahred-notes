@@ -497,3 +497,53 @@ body.has-bg .callbtn { background: color-mix(in srgb, var(--panel) 80%, transpar
 .call-incoming { padding-bottom: max(54px, calc(env(safe-area-inset-bottom) + 30px)); }
 @keyframes ringpulse { 50% { box-shadow: 0 0 0 14px rgba(47,158,87,.2); } }
 body.in-call { overflow: hidden; }
+
+/* ── Whiteboard tools (v2) ──────────────────────────────────── */
+.board { position: fixed; }
+.board-tools .bt.tool { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px; font-size: 18px; border-radius: 11px; }
+.board-tools .bt.tool .lbl { font-size: 13px; font-weight: 600; }
+.board-tools .bt.tool.on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 0 0 2px var(--accent); }
+.board-tools .bt.icon { width: 40px; justify-content: center; font-size: 20px; padding: 0; }
+.board-tools .bt.colorbtn { width: 44px; justify-content: center; padding: 0; }
+.cdot { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(0,0,0,.2); }
+.shp { font-size: 18px; line-height: 1; }
+.shp.big { font-size: 26px; }
+.board-pop { position: absolute; z-index: 9; width: min(340px, calc(100vw - 16px)); max-height: min(70vh, 560px); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.22); }
+.ptitle { font-weight: 700; font-size: 14px; margin: 0 0 8px; }
+.ptitle.small { font-size: 12px; color: var(--muted); margin: 10px 0 6px; }
+.plist { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.plist.two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.plist.four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pitem { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; }
+.pitem:hover { background: var(--hover); }
+.pitem.on { border-color: var(--accent); background: var(--accent-soft); }
+.pitem.center { flex-direction: column; gap: 2px; text-align: center; padding: 8px 4px; }
+.pitem b { display: block; font-size: 14px; }
+.pitem small { display: block; color: var(--muted); font-size: 12px; }
+.pi { font-size: 20px; width: 26px; text-align: center; }
+.tprev { width: 100%; height: 60px; border-radius: 10px; border: 1px solid var(--line); margin-bottom: 8px; display: block; }
+.srow { display: block; margin: 6px 0 10px; }
+.srow .sl { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.srow input[type=range] { width: 100%; accent-color: var(--accent); }
+.crow { display: flex; gap: 14px; align-items: center; margin-bottom: 6px; }
+.wwrap { position: relative; width: 180px; height: 180px; flex: none; touch-action: none; cursor: crosshair; }
+.wheel { width: 180px; height: 180px; display: block; border-radius: 50%; }
+.wknob { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.3); pointer-events: none; }
+.ccol { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
+.cprev { height: 40px; border-radius: 10px; border: 1px solid var(--line); }
+.hex { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-family: ui-monospace, monospace; }
+.btn.small { padding: 7px 8px; font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipc { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); }
+.check { display: flex; align-items: center; gap: 6px; font-size: 14px; margin: 4px 0 8px; }
+.check input { accent-color: var(--accent); width: 18px; height: 18px; }
+.pnote { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+@media (max-width: 760px) {
+  .board-tools { gap: 6px; justify-content: space-between; }
+  .board-tools .bgroup { gap: 2px; }
+  .board-tools .bt.tool { height: 44px; padding: 0 8px; font-size: 20px; }
+  .board-tools .bt.tool .lbl { display: none; }
+  .board-tools .bt.icon { width: 40px; }
+  .wwrap, .wheel { width: 160px; height: 160px; }
+}

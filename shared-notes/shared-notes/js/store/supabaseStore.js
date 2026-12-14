@@ -220,6 +220,14 @@ export function createSupabaseStore({ supabaseUrl, supabaseKey, table = 'notes' 
     async hideStroke(id) {
       check(await sb.from('board_strokes').update({ hidden_at: new Date().toISOString() }).eq('id', id));
     },
+    async hideStrokes(ids) {
+      if (!ids.length) return;
+      check(await sb.from('board_strokes').update({ hidden_at: new Date().toISOString() }).in('id', ids));
+    },
+    async unhideStrokes(ids) {
+      if (!ids.length) return;
+      check(await sb.from('board_strokes').update({ hidden_at: null }).in('id', ids));
+    },
     async clearBoard(boardId, batch) {
       check(await sb.from('board_strokes').update({ hidden_at: new Date().toISOString(), hidden_batch: batch })
         .eq('board_id', boardId).is('hidden_at', null));

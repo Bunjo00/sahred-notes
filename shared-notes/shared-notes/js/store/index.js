@@ -40,7 +40,7 @@
  *   createBoard(name) / renameBoard(id, name) / deleteBoard(id)   (delete only hides it)
  *   listStrokes(boardId)         → Promise<Stroke[]>  (visible lines, oldest first)
  *   addStroke(stroke)            → Promise<Stroke>
- *   hideStroke(id)               (undo)
+ *   hideStroke(id) / hideStrokes(ids) / unhideStrokes(ids)   (undo, redo, line eraser)
  *   clearBoard(boardId, batch) / unclearBoard(boardId, batch)
  *   openBoard(boardId, { onStroke, onDraft, onDraftEnd, onStatus }) → { sendDraft, sendEnd, close }
  *        onEvent({ type: 'board-upsert', board }) also arrives through subscribe()
@@ -57,7 +57,8 @@
  * Board  = { id, name, created_at, deleted_at }
  * Pin    = { id, kind: 'note'|'photo'|'plan'|'moment'|'voice', title, body, color, event_date, image_path, audio_path, audio_secs, x, y, rot, z, … }
  * Media  = { id, note_id, kind: 'voice', path, secs, created_by, created_at, deleted_at }
- * Stroke = { id, board_id, tool: 'pen'|'eraser', color, size, points: [x,y,x,y…], author, editor_id, hidden_at }
+ * Stroke = { id, board_id, tool: 'pen'|'pencil'|'marker'|'highlighter'|'calligraphy'|'eraser'|'line'|'arrow'|'rect'|'ellipse'|'fill',
+ *            color, size, opacity, filled, points: [x,y,x,y…] (fill: [scale, y, n, x0, x1, …]), author, editor_id, hidden_at }
  *
  * "Move to folder" means update(id, { folder_id }) (null = unfiled).
  *
