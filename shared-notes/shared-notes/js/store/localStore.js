@@ -185,6 +185,12 @@ export function createLocalStore() {
       all[id] = { ...all[id], hidden_at: now() }; writeJSON(SKEY, all);
       boardBus?.postMessage({ type: 'stroke', stroke: all[id] });
     },
+    async hideStrokes(ids) { for (const id of ids) await this.hideStroke(id); },
+    async unhideStrokes(ids) {
+      const all = readJSON(SKEY);
+      for (const id of ids) if (all[id]) { all[id] = { ...all[id], hidden_at: null, hidden_batch: null }; boardBus?.postMessage({ type: 'stroke', stroke: all[id] }); }
+      writeJSON(SKEY, all);
+    },
     async clearBoard(boardId, batch) {
       const all = readJSON(SKEY);
       for (const s of Object.values(all)) {

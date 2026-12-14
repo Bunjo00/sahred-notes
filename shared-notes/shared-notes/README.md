@@ -171,12 +171,21 @@ On a computer or tablet, the sidebar button next to **+ New** folds the note lis
 
 ## Whiteboard 🖍️
 Tap **Whiteboard** at the top of the note list to draw together. You see each other's lines while they're being drawn.
-- Pick a colour and pen size, or the **Eraser**.
-- **Undo** takes back your own last line (Ctrl/Cmd + Z on a computer). **Clear** wipes the board for both of you; tap **Undo** right after to bring it back.
-- Two fingers (or Ctrl + scroll) to zoom; **Fit** shows the whole page.
-- **•••** → save the board as a picture, rename it, or start more boards with **+ New board…**
 
-**Already set up before these existed?** Run `supabase/add-whiteboard.sql`, then `supabase/add-bulletin.sql`, then `supabase/add-voice-notes.sql` once in the SQL Editor.
+**Toolbar** (tap a tool to use it; tap it **again** for its options):
+- **🖊️ Tips**: Pen, Pencil (fine details), Marker (bold, square), Highlighter (see-through), Calligraphy (thick & thin). Size and opacity sliders with a live preview.
+- **● Colour wheel**: drag on the wheel, set brightness and opacity, type a colour code, tap a ready-made colour or one of your recent ones, or **💧 Pick from board** to copy a colour that's already drawn.
+- **🧽 Eraser**: *Rub out* erases just where you drag; *Whole lines* removes any line you touch. Its own size slider.
+- **🪣 Fill**: tap inside a closed shape to colour it in.
+- **▭ Shapes**: line, arrow, rectangle, circle, outlined or filled (hold Shift on a computer for straight lines, squares and circles).
+- **✋ Move**: move around with one finger. (Two fingers always zoom and move, too.)
+- **↶ ↷** Undo / redo your own actions (Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z). **⋯** zoom in/out, fit the whole page, clear the board (clear can be undone right after).
+- Keyboard: **P** pen, **E** eraser, **F** fill, **S** shapes, **H** move, **I** pick colour.
+- **•••** at the top → save the board as a picture, rename it, or start more boards with **+ New board…**
+
+Nothing is deleted for good: undo, erasing whole lines and clearing only hide lines, and your tool choices are remembered on each device.
+
+**Already set up before these existed?** Run `supabase/add-whiteboard.sql`, then `supabase/add-bulletin.sql`, then `supabase/add-voice-notes.sql`, then `supabase/add-whiteboard-tools.sql` once in the SQL Editor.
 
 ## History
 Open a note and tap **History** to see earlier versions and restore one. A version is saved automatically every 10 minutes of editing, whenever the other person starts editing, and whenever a lot of text is deleted at once. Restoring is safe: the text it replaces goes into History too.
