@@ -18,7 +18,7 @@ const W = 1400, H = 1800;
 const CARD_W = 250;
 export const PIN_KINDS = {
   note:   { label: 'Note',   icon: '📝', hint: 'A sticky note' },
-  photo:  { label: 'Photo',  icon: '📷', hint: 'A picture with a caption' },
+  photo:  { label: 'Photo or GIF', icon: '📷', hint: 'A picture or animated GIF with a caption' },
   plan:   { label: 'Plan',   icon: '📅', hint: 'Something to do, with a date' },
   moment: { label: 'Moment', icon: '✨', hint: 'A memory to keep, with a date' },
   voice:  { label: 'Voice memo', icon: '🎙️', hint: 'Record a message' },
@@ -38,10 +38,20 @@ function countdown(v) {
   return days > 0 ? `in ${days} days` : `${-days} days ago`;
 }
 
-/** Shrink a photo before upload: max 1600px, JPEG. */
+const GIF_MAX_MB = 15;
+
+/**
+ * Get a picture ready to upload.
+ *  • GIFs and WebPs are kept exactly as they are, so they stay animated (up to 15 MB).
+ *  • Other photos are shrunk to max 1600px JPEG so they load fast.
+ */
 async function shrinkImage(file) {
+  if (file.type === 'image/gif' || file.type === 'image/webp') {
+    if (file.size > GIF_MAX_MB * 1024 * 1024) throw new Error(`That GIF is over ${GIF_MAX_MB} MB. Try a shorter or smaller one.`);
+    return file;
+  }
   const img = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
-  if (!img) throw new Error('That photo couldn’t be read. Try a JPEG or PNG.');
+  if (!img) throw new Error('That photo couldn’t be read. Try a JPEG, PNG or GIF.');
   const k = Math.min(1, 1600 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
@@ -212,14 +222,14 @@ export function createPinboard({ store, onClose }) {
     const showPreview = (src) => { preview.replaceChildren(src ? el('img', { src, alt: '' }) : el('span', {}, 'No photo yet')); };
     showPreview(null);
     if (p.image_path) store.mediaUrl(p.image_path).then(showPreview).catch(() => {});
-    $('pinPhotoBtn').textContent = p.image_path ? 'Change photo' : 'Add photo';
+    $('pinPhotoBtn').textContent = p.image_path ? 'Change photo or GIF' : 'Add photo or GIF';
     f.file.value = '';
     f.file.onchange = async () => {
       const file = f.file.files?.[0]; if (!file) return;
       try {
         newImage = await shrinkImage(file);
         showPreview(URL.createObjectURL(newImage));
-        $('pinPhotoBtn').textContent = 'Change photo';
+        $('pinPhotoBtn').textContent = 'Change photo or GIF';
       } catch (err) { showBanner(err.message); }
     };
     $('pinPhotoBtn').onclick = () => f.file.click();
