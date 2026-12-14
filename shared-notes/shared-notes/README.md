@@ -151,10 +151,16 @@ Under the bulletin/whiteboard buttons you'll see who else has the app open (gree
 - **Security code:** during a call both screens show 🔒 and 4 emojis. If you both see the **same 4 emojis**, nobody else is in the middle of the call.
 - **🛡️ Private mode** (next to the call buttons) sends calls through the relay so neither side sees the other's IP address. It needs the relay set up (below).
 
-**Set up the relay (recommended, free, ~2 minutes).** Calls work on most networks without it, but some mobile networks need it.
-1. Cloudflare dashboard → **Realtime** → **TURN Server** → **Create**. Copy the **Key ID** and **API token**.
-2. **Workers & Pages** → your **sahred-notes** Worker → **Settings** → **Variables and Secrets** → add two **Secrets**: `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`.
-3. That's it: the next call uses it. The first 1,000 GB a month are free (a video call uses roughly 0.5–1.5 GB an hour, and only when relayed).
+**Set up the relay (recommended, free, ~3 minutes).** Calls work on many networks without it, but mobile networks, VPNs and strict Wi-Fi need it.
+
+*Free option, no card — Metered "Open Relay" (20 GB a month):*
+1. Sign up at **dashboard.metered.ca/signup?tool=turnserver** and pick the **free** plan. When it asks for an app name, choose one (e.g. `ournotes`). That name is the first part of your `ournotes.metered.live` address.
+2. In the Metered dashboard, open **TURN Server** (or **Developers**) and copy your **API key**.
+3. Cloudflare dashboard → **Workers & Pages** → **sahred-notes** → **Settings** → **Variables and Secrets** → add two **Secrets**: `METERED_APP` = your app name (e.g. `ournotes`) and `METERED_API_KEY` = the API key. **Deploy**.
+
+*Or Cloudflare's own relay* (1,000 GB a month free, but Cloudflare asks for billing details): **Realtime** → **TURN Server** → **Create**, then add Secrets `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`. If both are set, Cloudflare's is used.
+
+When the relay is in use, the 🔒 line during a call says **"via relay"**. 20 GB is roughly 15–40 hours of relayed video, or far more for voice.
 
 ⚠️ Internet calling is restricted in some countries (for example the UAE allows it only through licensed apps). Check what applies where you are.
 

@@ -7,10 +7,12 @@
  *   database never goes to sleep. Unlike GitHub's scheduled actions, Cloudflare
  *   cron jobs don't switch themselves off when the repo has no new commits.
  *
- * Calls relay setup (optional, free up to 1,000 GB/month):
- *   Cloudflare dashboard → Realtime → TURN Server → Create, then add two secrets
- *   to this Worker (Settings → Variables and Secrets): TURN_KEY_ID and TURN_KEY_API_TOKEN.
- *   Without them, calls still work on most networks (direct connection only).
+ * Calls relay setup (optional). Add secrets to this Worker (Settings → Variables and Secrets):
+ *   • Free, no card: Metered "Open Relay" (20 GB/month) → METERED_APP (your app name,
+ *     the part before .metered.live) and METERED_API_KEY.
+ *   • Or Cloudflare Realtime TURN (1,000 GB/month free, needs billing details on file)
+ *     → TURN_KEY_ID and TURN_KEY_API_TOKEN. Used first if both are set.
+ *   Without any, calls still work on many networks (direct connection only).
  */
 export default {
   async fetch(request, env) {
@@ -46,8 +48,12 @@ async function turn(request, env, url) {
   });
   if (!check.ok || (await check.json()) !== true) return json({ error: 'not a member' }, 403);
 
-  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return json({ iceServers: null, relay: false });
+  if (env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN) return cloudflareTurn(env);
+  if (env.METERED_APP && env.METERED_API_KEY) return meteredTurn(env);
+  return json({ iceServers: null, relay: false });
+}
 
+async function cloudflareTurn(env) {
   const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' },
@@ -56,6 +62,18 @@ async function turn(request, env, url) {
   if (!res.ok) return json({ iceServers: null, relay: false, error: `turn ${res.status}` });
   const data = await res.json();
   return json({ iceServers: data.iceServers, relay: true });
+}
+
+/** Metered "Open Relay": free 20 GB/month. The API key never leaves this Worker. */
+async function meteredTurn(env) {
+  const app = String(env.METERED_APP).trim().toLowerCase().replace(/\.metered\.live.*$/, '');
+  if (!/^[a-z0-9-]{1,63}$/.test(app)) return json({ iceServers: null, relay: false, error: 'bad METERED_APP' });
+  const res = await fetch(`https://${app}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(env.METERED_API_KEY)}`);
+  if (!res.ok) return json({ iceServers: null, relay: false, error: `metered ${res.status}` });
+  const data = await res.json();
+  const iceServers = Array.isArray(data) ? data : data?.iceServers;
+  if (!Array.isArray(iceServers) || !iceServers.length) return json({ iceServers: null, relay: false, error: 'metered empty' });
+  return json({ iceServers, relay: iceServers.some((s) => [].concat(s.urls || s.url || []).some((u) => /^turns?:/.test(u))) });
 }
 
 async function keepAlive(env) {
